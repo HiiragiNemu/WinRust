@@ -41,7 +41,7 @@ pub(crate) unsafe fn look_at_row(h: HWND, row: usize) {
 
 /// Has the picture of row `i` made, unless it was asked for already or answered by cross-navigation caches (#3040).
 fn ask_picture(h: HWND, dir: &Path, r: &mut Row, i: usize) {
-    if icons_only::on() || r.thumb != -2 || r.hdr { return; }
+    if icons_only::on() || r.thumb != -2 || r.hdr || sh::is_portable(&dir.to_path_buf()) { return; }
     let (era, cgen) = (wm::LISTING.current(), listing::pictures::cache_gen());
     let path = crate::exact::row_path(dir, &r.name);
     match listing::pictures::check_caches(h, era, i, &path, r.time, r.size) {
