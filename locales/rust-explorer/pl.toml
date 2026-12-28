@@ -520,5 +520,7 @@
 "rust_explorer.of_files_2" = "Pliki: {} z {}"
 "rust_explorer.parent_folders" = "Foldery nadrzędne"
 "rust_explorer.verifying_the_copy_before_removing_the_o" = "Sprawdzanie kopii przed usunięciem oryginału"
-
 "rust_explorer.folder_name_only_in_title" = "Tylko nazwa folderu na pasku tytułu"
+"rust_explorer.caption_minimize" = "Minimalizuj"
+"rust_explorer.caption_maximize" = "Maksymalizuj"
+"rust_explorer.caption_restore_down" = "Przywróć w dół"

@@ -522,3 +522,6 @@
 "rust_explorer.icon_layout" = "Layout dos ícones"
 "rust_explorer.icon_layout_saved" = "Layout dos ícones salvo."
 "rust_explorer.no_matching_icons_on_this_desktop" = "Nenhum ícone correspondente nesta área de trabalho."
+"rust_explorer.caption_minimize" = "Minimizar"
+"rust_explorer.caption_maximize" = "Maximizar"
+"rust_explorer.caption_restore_down" = "Restaurar"

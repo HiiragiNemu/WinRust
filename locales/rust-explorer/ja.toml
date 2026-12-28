@@ -522,3 +522,6 @@
 "rust_explorer.copy_as_path" = "パスとしてコピー"
 "rust_explorer.show_more_options" = "その他のオプションを表示"
 "rust_explorer.open_with" = "プログラムから開く…"
+"rust_explorer.caption_minimize" = "最小化"
+"rust_explorer.caption_maximize" = "最大化"
+"rust_explorer.caption_restore_down" = "元に戻す"

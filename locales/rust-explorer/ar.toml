@@ -522,3 +522,6 @@
 "rust_explorer.icon_arrangement" = "ترتيب الأيقونات"
 "rust_explorer.undo" = "تراجع عن {}"
 "rust_explorer.redo" = "إعادة {}"
+"rust_explorer.caption_minimize" = "تصغير"
+"rust_explorer.caption_maximize" = "تكبير"
+"rust_explorer.caption_restore_down" = "استعادة للأسفل"

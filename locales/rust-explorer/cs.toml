@@ -168,7 +168,6 @@
 "rust_explorer.date_created" = "Datum vytvoření"
 "rust_explorer.length" = "Délka"
 "rust_explorer.parent_folders" = "Nadřazené složky"
-
 "rust_explorer.folder_name_only_in_title" = "V titulku zobrazit pouze název složky"
 "rust_explorer.loading" = "Načítání…"
 "rust_explorer.file_or_folder_unavailable" = "Soubor nebo složka není k dispozici"
@@ -522,3 +521,6 @@
 "rust_explorer.details" = "Podrobnosti"
 "rust_explorer.of_files_2" = "{} z {} souborů"
 "rust_explorer.verifying_the_copy_before_removing_the_o" = "Ověřování kopie před odstraněním originálu"
+"rust_explorer.caption_minimize" = "Minimalizovat"
+"rust_explorer.caption_maximize" = "Maximalizovat"
+"rust_explorer.caption_restore_down" = "Obnovit z maximalizace"

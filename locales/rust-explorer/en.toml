@@ -520,5 +520,7 @@
 "rust_explorer.of_files_2" = "{} of {} files"
 "rust_explorer.parent_folders" = "Parent folders"
 "rust_explorer.verifying_the_copy_before_removing_the_o" = "Verifying the copy before removing the original"
-
 "rust_explorer.folder_name_only_in_title" = "Folder name only in title bar"
+"rust_explorer.caption_minimize" = "Minimize"
+"rust_explorer.caption_maximize" = "Maximize"
+"rust_explorer.caption_restore_down" = "Restore Down"

@@ -522,3 +522,6 @@
 "rust_explorer.folder_name_only_in_title" = "标题栏仅显示文件夹名称"
 "rust_explorer.choose_a_file_system_folder_to_paste_her" = "请选择一个文件系统文件夹以粘贴到此处"
 "rust_explorer.clipboard" = "剪贴板"
+"rust_explorer.caption_minimize" = "最小化"
+"rust_explorer.caption_maximize" = "最大化"
+"rust_explorer.caption_restore_down" = "向下还原"
