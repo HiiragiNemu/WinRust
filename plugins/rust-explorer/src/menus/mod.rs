@@ -213,6 +213,9 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         extra.push((MENU_CALC_SIZE, calc_size_label()));
     }
     if matches!(paths, [p] if p.is_file()) { extra.push((MENU_CHECKSUM, checksum::label())); }
+    let shell_extra: Vec<(u32, &str)> = if jobs::busy() || paths.iter().any(sh::is_portable) { Vec::new() } else {
+        extra.iter().copied().filter(|&(id, _)| !matches!(id, MENU_SHORTCUT_DESKTOP | MENU_ZIP | MENU_TERM)).collect()
+    };
     let extra = if jobs::busy() || paths.iter().any(sh::is_portable) { &[][..] } else { &extra[..] };
     // where the click was: the long menu opens at the same spot as the short one
     let at = at.or_else(|| unsafe {
@@ -220,15 +223,14 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         GetCursorPos(&mut pt);
         Some(pt)
     });
-    // Windows' menu waits for every extension before it shows. It comes first only when there is nothing of ours to offer
-    // (a phone, a running job), with Shift, which asks for its extended verbs, or when the user prefers it (#1425).
+    // Native Windows menu: keep Shell's layout clean and only inject Explorer-equivalent items unavailable outside IShellView.
     let picked = if extra.is_empty() || unsafe { GetKeyState(0x10) } < 0 || full_menu_marker().exists() {
-        sh::show(h, paths, extra, at, true)
+        sh::show(h, paths, &shell_extra, at, true)
     } else {
         let (id, share_entries) = quick_menu(h, paths, extra, can_make_shortcuts(paths, dir), at);
         match id {
             0 => return,
-            MENU_MORE => sh::show(h, paths, extra, at, true),
+            MENU_MORE => sh::show(h, paths, &shell_extra, at, true),
             id if share::is_share_id(id) => {
                 share::execute(h, id, &share_entries, paths);
                 return;
