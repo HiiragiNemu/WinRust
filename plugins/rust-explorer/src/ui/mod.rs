@@ -27,6 +27,7 @@ mod paint;
 mod status;
 mod tips;
 mod chrome;
+mod chrome_menu;
 mod nav_pins;
 mod drives;
 mod nav_sections;
