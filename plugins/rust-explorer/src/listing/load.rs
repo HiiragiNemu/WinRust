@@ -182,7 +182,6 @@ pub(super) fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTim
         }
     }
     unsafe { SetWindowTextW(edit, w(&address_text(&dir)).as_ptr()) };
-    notify_shell_if_needed(network_refresh, &dir, || shellwin::navigated(h as isize, &dir));
     if !desk() { list_view(list, this_pc(&dir)); if !thumbs { unsafe { ui::measure_columns(main_list, same) }; } ui::place_edit(tab); }
     tab_text(tab, active, &label(&dir), false);
     ui::nav_follow();
@@ -205,6 +204,10 @@ pub(super) fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTim
     }
     drop(_guard_group);
     drop(_guard_main);
+    drop(_frozen); // re-enable redraw before registering with Shell or scrolling to a selected item
+    // Publish to IShellWindows only AFTER the list items are populated so `SHOpenFolderAndSelectItems`
+    // (`SelectItem`) never races an empty list view.
+    notify_shell_if_needed(network_refresh, &dir, || shellwin::navigated(h as isize, &dir));
     unsafe { InvalidateRect(list, ptr::null(), 0) }; // one full repaint: no row of the folder or tab we left stays on screen
     if let Some(child) = (!desk()).then(|| came_from(&from, &dir)).flatten() {
         select_row(&child);

@@ -258,6 +258,7 @@ fn opened(h: HWND, o: Opened) {
         }
     }
     then_of(o.request)();
+    if !desk() { crate::startup::drain_pending_select(h); }
 }
 
 #[cfg(test)]

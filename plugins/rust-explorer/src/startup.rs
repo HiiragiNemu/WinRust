@@ -4,6 +4,8 @@
 use super::*;
 
 pub(crate) mod start_dir;
+mod select;
+pub(crate) use select::{drain_pending_select, on_select_msg, on_tab_select, select_row, shell_select};
 
 const FORWARDED: &str = "--wr-session-child";
 
@@ -182,61 +184,6 @@ pub(super) fn give_selection_to_open_window(dir: &std::path::Path, name: Option<
         let c = COPYDATASTRUCT { dwData: TAB_MAGIC, cbData: (text.len() * 2) as u32, lpData: text.as_ptr() as *mut _ };
         let mut r = 0usize;
         SendMessageTimeoutW(open, WM_COPYDATA, 0, &c as *const _ as isize, SMTO_ABORTIFHUNG, 3000, &mut r) != 0 && r == 1
-    }
-}
-
-/// Another app asked the shell to show `p` in a folder window (SHOpenFolderAndSelectItems): open its folder here, select it, come to front.
-pub(super) fn shell_select(h: isize, p: PathBuf) {
-    let h = h as HWND;
-    let (Some(dir), Some(name)) = (p.parent(), p.file_name()) else { return };
-    // search results list other rows than the folder itself
-    let name = name.to_string_lossy().into_owned();
-    if ui::searching() || !cur_dir().as_os_str().eq_ignore_ascii_case(dir.as_os_str()) { go_then(h, dir.to_path_buf(), move || select_row(&name)); } else { select_row(&name); }
-    unsafe {
-        if IsIconic(h) != 0 { ShowWindow(h, SW_RESTORE); }
-        winrust_common::fg::force(h); // a plain SetForegroundWindow is refused when the asking app is not in front (#272)
-    }
-}
-
-/// Selects and scrolls to the row called `name` in the current folder.
-pub(super) fn select_row(name: &str) {
-    let (list, i) = ST.with_borrow(|st| (st.list, st.rows.iter().position(|r| r.name.eq_ignore_ascii_case(name))));
-    let Some(i) = i else { return };
-    unsafe {
-        let mut it: LVITEMW = std::mem::zeroed();
-        it.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
-        put(list, LVM_SETITEMSTATE, usize::MAX, &it as *const _ as isize); // the shell selects it alone
-        it.state = LVIS_SELECTED | LVIS_FOCUSED;
-        put(list, LVM_SETITEMSTATE, i, &it as *const _ as isize);
-        put(list, LVM_ENSUREVISIBLE, i, 0);
-        center_row(list, i as i32);
-    }
-}
-
-/// Brings the selected row near the middle of the view: on a virtual list `LVM_ENSUREVISIBLE` alone can leave
-/// the row off-screen when the window has just been sized, which makes "show in folder" hard to spot.
-fn center_row(list: HWND, i: i32) {
-    unsafe {
-        #[repr(C)] struct ItemRect { item: i32, rc: RECT }
-        let mut ir = ItemRect { item: 0, rc: std::mem::zeroed() };
-        let row_h = if put(list, LVM_GETITEMRECT, 0, &mut ir as *mut _ as isize) != 0 {
-            (ir.rc.bottom - ir.rc.top).max(1)
-        } else {
-            (((put(list, LVM_GETITEMSPACING, 0, 0) >> 16) & 0xFFFF) as i32).max(1)
-        };
-        let mut vr: RECT = std::mem::zeroed();
-        let view_h = if put(list, LVM_GETVIEWRECT, 0, &mut vr as *mut _ as isize) != 0 {
-            vr.bottom - vr.top
-        } else {
-            let mut cr: RECT = std::mem::zeroed();
-            GetClientRect(list, &mut cr);
-            cr.bottom - cr.top
-        };
-        let per_page = (view_h / row_h).max(1);
-        let count = put(list, LVM_GETITEMCOUNT, 0, 0) as i32;
-        let want = (i - per_page / 2).clamp(0, (count - per_page).max(0));
-        let top = put(list, LVM_GETTOPINDEX, 0, 0) as i32;
-        if top != want { put(list, LVM_SCROLL, 0, ((top - want) * row_h) as isize); }
     }
 }
 

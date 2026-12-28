@@ -194,6 +194,7 @@ fn main() {
             });
             // a folder opened from another app came up behind the window in front: Windows refused it the foreground (#272)
             if IsIconic(win) == 0 && GetForegroundWindow() != win { winrust_common::fg::force(win); }
+            startup::drain_pending_select(win);
             jump_list::refresh(); win
         };
         let mut msg = std::mem::zeroed();
