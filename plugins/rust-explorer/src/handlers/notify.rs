@@ -128,6 +128,18 @@ pub(crate) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
             }
             code if code == LVN_BEGINDRAG || (code == LVN_BEGINRDRAG && !desk()) => {
                 ui::finish_pending_shift(list);
+                let lv = &*(lp as *const NMLISTVIEW);
+                if !desk() && lv.iItem >= 0 && put(list, LVM_GETITEMSTATE, lv.iItem as usize, LVIS_SELECTED as isize) == 0 {
+                    let valid = ST.with_borrow(|st| usize::try_from(lv.iItem).ok().and_then(|i| st.rows.get(i)).is_some_and(|r| !r.hdr && !is_special_row(&r.name)));
+                    if valid {
+                        let mut it: LVITEMW = std::mem::zeroed();
+                        it.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
+                        put(list, LVM_SETITEMSTATE, usize::MAX, &it as *const _ as isize);
+                        it.state = LVIS_SELECTED | LVIS_FOCUSED;
+                        put(list, LVM_SETITEMSTATE, lv.iItem as usize, &it as *const _ as isize);
+                        put(list, LVM_SETSELECTIONMARK, 0, lv.iItem as isize);
+                    }
+                }
                 let (_, _, paths) = selected();
                 if drag_taken_by_job(h, &paths) { return 0; }
                 let paths = match real_paths(&paths) { Ok(p) => p, Err(e) => { warn(h, &e); return 0; } }; // out of a zip: real files first
