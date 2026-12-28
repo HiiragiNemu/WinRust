@@ -25,7 +25,12 @@ pub(super) fn choose(keys: u32, allowed: u32, paths: &[PathBuf], to: &Path) -> u
     } else {
         COPY
     };
-    allowed & effect
+    let chosen = allowed & effect;
+    if chosen != 0 || keys & (CTRL | SHIFT) != 0 {
+        chosen
+    } else {
+        allowed & (COPY | MOVE)
+    }
 }
 
 #[cfg(test)]
@@ -52,6 +57,7 @@ mod tests {
     #[test]
     fn explicit_choices_are_never_silently_substituted() {
         assert_eq!(drive(0, COPY, r"C:\out"), COPY);
+        assert_eq!(drive(0, MOVE, r"D:\out"), MOVE);
         assert_eq!(drive(CTRL, MOVE, r"C:\out"), 0);
         assert_eq!(drive(SHIFT, COPY, r"D:\out"), 0);
         assert_eq!(drive(CTRL | SHIFT, 7, r"C:\out"), 0);
