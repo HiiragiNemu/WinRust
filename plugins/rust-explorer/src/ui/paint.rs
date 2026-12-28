@@ -4,6 +4,17 @@ use windows_sys::Win32::{UI::Input::KeyboardAndMouse::{GetFocus}};
 
 // ---------- painting ----------
 
+thread_local! {
+    static DROP_CRUMB: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+/// Highlights breadcrumb `seg` as the active OLE drag-and-drop target (or clears when `None`).
+pub fn set_drop_crumb(chrome: HWND, seg: Option<usize>) {
+    if DROP_CRUMB.replace(seg) != seg && !chrome.is_null() {
+        unsafe { InvalidateRect(chrome, ptr::null(), 0); }
+    }
+}
+
 /// GDI+ for anti-aliased rounded shapes (started once in main); fill() falls back to plain GDI without it.
 pub fn gdiplus_start() {
     use windows_sys::Win32::Graphics::GdiPlus::{GdiplusStartup, GdiplusStartupInput};
@@ -250,11 +261,18 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
             shown.extend(parts[first..].iter().zip(&ws[first..]).map(|(p, &wd)| (p.0.clone(), p.1.clone(), wd)));
             let mut x = x0;
             let last = shown.len().saturating_sub(1);
+            let drop_target = DROP_CRUMB.get();
             for (i, (label, path, wd)) in shown.into_iter().enumerate() {
                 let r = rc(x, t, (x + wd).min(x1), b);
-                glow(dc, CRUMB + i as i32, r, pill(), pal().hover, sc(8), hot == CRUMB + i as i32);
+                let is_drop = drop_target == Some(i);
+                if is_drop {
+                    fill(dc, r, pal().accent, sc(8));
+                    fill(dc, rc(r.left + 1, r.top + 1, (r.right - 1).max(r.left), (r.bottom - 1).max(r.top)), mix(pill(), pal().accent, 0.22), sc(7));
+                } else {
+                    glow(dc, CRUMB + i as i32, r, pill(), pal().hover, sc(8), hot == CRUMB + i as i32);
+                }
                 SelectObject(dc, f_txt);
-                text(dc, &label, r, if i == last { pal().text } else { mix(pal().dim, pal().text, if hot == CRUMB + i as i32 { 1.0 } else { 0.35 }) }, DT_CENTER);
+                text(dc, &label, r, if i == last || is_drop { pal().text } else { mix(pal().dim, pal().text, if hot == CRUMB + i as i32 { 1.0 } else { 0.35 }) }, DT_CENTER);
                 crumbs.push((r, path));
                 x = r.right;
                 if i < last {
