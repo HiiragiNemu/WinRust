@@ -28,7 +28,7 @@ pub(crate) fn relist(h: HWND) {
         if r.thumb == -1 { r.thumb = -2; } // in-flight asks belonged to old indices; completed slots (>= 0) survive same-list relists
         r.icon = r.icon.max(-1);
     }
-    sort_rows(&mut rows, SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed), group_by(&dir)); // the folded ones too
+    super::sort_rows_in(Some(&dir), &mut rows, SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed), group_by(&dir), false); // the folded ones too
     load_rows(h, dir, SEEN_CHANGE.get(), rows, false);
 }
 
@@ -79,7 +79,7 @@ fn load_with(h: HWND, dir: PathBuf, ready: Option<Ready>) {
     let rows = match ready {
         Some((_, sort, mut rows)) => {
             let now = (SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed));
-            if now != sort && !is_home(&dir) { sort_rows(&mut rows, now.0, now.1, group_by(&dir)); } // a header was clicked meanwhile
+            if now != sort && !is_home(&dir) { super::sort_rows_in(Some(&dir), &mut rows, now.0, now.1, group_by(&dir), false); } // a header was clicked meanwhile
             Some(rows)
         }
         None => rows_of(&dir),

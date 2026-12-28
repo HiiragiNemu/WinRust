@@ -6,11 +6,11 @@ use winrust_common::backbuf::BackBuffer;
 const MK_LBUTTON: usize = 0x0001;
 
 /// A divider being dragged: its column, how far from the divider it was taken, the widths at the start.
-#[derive(Clone, Copy)]
-struct Drag { k: usize, grip: i32, from: [i32; 5] }
+#[derive(Clone)]
+struct Drag { k: usize, grip: i32, from: Vec<i32> }
 
 thread_local! {
-    static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
+    static DRAG: RefCell<Option<Drag>> = const { RefCell::new(None) };
     static HELD: Cell<bool> = const { Cell::new(false) }; // the header waits for the list
 }
 
@@ -18,29 +18,35 @@ thread_local! {
 fn target(d: &Drag, x: i32) -> i32 { x - d.grip - d.from[..d.k].iter().sum::<i32>() }
 
 /// Applies a divider drag on the list: from the widths `from` it began with, column `k` goes to `target` px within the
-/// limits (see `resized`). Dragging back gives the columns pushed together their room again.
-unsafe fn resize_column(list: HWND, from: [i32; 5], k: usize, target: i32) {
+/// limits (see `resized_dyn`). Dragging back gives the columns pushed together their room again.
+unsafe fn resize_column(list: HWND, from: &[i32], k: usize, target: i32) {
     let fit = fitted::on();
-    if k > if fit { 4 } else { 3 } || !columns_resizable(list) { return; }
-    let min = COL_MIN.with(|c| c.get());
-    let mins = [sc(200), min[0], min[1], min[2], min[3]];
+    let ncols = from.len();
+    let max_k = if fit { ncols.saturating_sub(1) } else { ncols.saturating_sub(2) };
+    if k > max_k || !columns_resizable(list) { return; }
+    let min = COL_MIN_DYN.with_borrow(|c| c.clone());
+    if min.len() + 1 != ncols { return; }
+    let mut mins = Vec::with_capacity(ncols);
+    mins.push(sc(200));
+    mins.extend_from_slice(&min);
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(list, &mut cr);
     let next = if fit {
-        fitted::resized(from, mins, k, target, columns_right(cr.right))
+        fitted::resized_dyn(from, &mins, k, target, columns_right(cr.right))
     } else {
-        let from = grown(from, min); // a folder size that arrived meanwhile may need more room than at the start
-        resized(from, mins, k, target).unwrap_or(from)
+        let from = grown_dyn(from, &min);
+        resized_dyn(&from, &mins, k, target).unwrap_or(from)
     };
     if fit && k == 0 { fitted::dragged(next[0]); }
-    COL_W.set([next[1], next[2], next[3], next[4]]);
-    let cur = widths_now(list);
-    let Some(left) = changed_from(cur, next, sc(60)) else { return };
+    if next.len() >= 5 { COL_W.set([next[1], next[2], next[3], next[4]]); }
+    COL_W_DYN.set(next[1..].to_vec());
+    let cur = widths_now_dyn(list);
+    let Some(left) = changed_from_dyn(&cur, &next, sc(60)) else { return };
     // on a big screen most of the list is the names left of the divider, which stay as they are: drawing them again for
     // each step took longer than a frame. Switching the redraw back on marks everything, so what was marked before is kept.
     let mut old: RECT = std::mem::zeroed();
     let waiting = GetUpdateRect(list, &mut old, 0) != 0;
-    set_widths(list, cur, next);
+    set_widths_dyn(list, &cur, &next);
     ValidateRect(list, ptr::null());
     if waiting { InvalidateRect(list, &old, 0); }
     InvalidateRect(list, &rc(left, 0, cr.right, cr.bottom), 0);
@@ -50,7 +56,7 @@ unsafe fn resize_column(list: HWND, from: [i32; 5], k: usize, target: i32) {
 /// halves of a divider reach the screen in the same frame.
 unsafe fn step(hdr: HWND, d: &Drag, x: i32) {
     let list = GetParent(hdr);
-    resize_column(list, d.from, d.k, target(d, x));
+    resize_column(list, &d.from, d.k, target(d, x));
     HELD.set(true); // the list has its header paint before its own rows
     RedrawWindow(list, ptr::null(), ptr::null_mut(), RDW_UPDATENOW | RDW_NOCHILDREN);
     HELD.set(false);
@@ -99,6 +105,12 @@ pub(crate) unsafe extern "system" fn hdr_sub(h: HWND, m: u32, wp: WPARAM, lp: LP
         }
         WM_PAINT if paint(h) => return 0,
         WM_ERASEBKGND => return 1,
+        WM_RBUTTONUP => {
+            let mut pt = POINT { x: (lp & 0xFFFF) as i16 as i32, y: ((lp >> 16) & 0xFFFF) as i16 as i32 };
+            ClientToScreen(h, &mut pt);
+            crate::extra_cols::show_header_menu(h, pt);
+            return 0;
+        }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
             let mut ht: HDHITTESTINFO = std::mem::zeroed();
             ht.pt = POINT { x: (lp & 0xFFFF) as i16 as i32, y: ((lp >> 16) & 0xFFFF) as i16 as i32 };
@@ -106,9 +118,12 @@ pub(crate) unsafe extern "system" fn hdr_sub(h: HWND, m: u32, wp: WPARAM, lp: LP
             if ht.flags & HHT_ONDIVIDER != 0 {
                 let list = GetParent(h);
                 let k = ht.iItem;
-                if m == WM_LBUTTONDOWN && (0..if fitted::on() { 5 } else { 4 }).contains(&k) && columns_resizable(list) {
-                    let (k, from, x) = (k as usize, widths_now(list), ht.pt.x);
-                    DRAG.set(Some(Drag { k, grip: x - from[..=k].iter().sum::<i32>(), from }));
+                let ncols = list_col_count(list) as i32;
+                let limit = if fitted::on() { ncols } else { ncols - 1 };
+                if m == WM_LBUTTONDOWN && (0..limit).contains(&k) && columns_resizable(list) {
+                    let (k, from, x) = (k as usize, widths_now_dyn(list), ht.pt.x);
+                    let grip = x - from[..=k].iter().sum::<i32>();
+                    DRAG.set(Some(Drag { k, grip, from }));
                     SetCapture(h);
                 }
                 return 0; // a divider: the header itself must not start a drag
@@ -116,20 +131,20 @@ pub(crate) unsafe extern "system" fn hdr_sub(h: HWND, m: u32, wp: WPARAM, lp: LP
             if checks::press_all(GetParent(h), h, ht.pt) { return 0; } // the box over the list: no sorting
         }
         WM_MOUSEMOVE => {
-            if let Some(d) = DRAG.get() {
+            if let Some(d) = DRAG.with_borrow(|d| d.clone()) {
                 step(h, &d, newest(h, (lp & 0xFFFF) as i16 as i32));
                 SetCursor(LoadCursorW(ptr::null_mut(), IDC_SIZEWE));
                 return 0;
             }
         }
         WM_LBUTTONUP => {
-            if DRAG.take().is_some() {
+            if DRAG.with_borrow_mut(Option::take).is_some() {
                 ReleaseCapture();
                 return 0;
             }
         }
         WM_CAPTURECHANGED => { DRAG.set(None); }
-        WM_SETCURSOR if DRAG.get().is_some() => {
+        WM_SETCURSOR if DRAG.with_borrow(Option::is_some) => {
             SetCursor(LoadCursorW(ptr::null_mut(), IDC_SIZEWE));
             return 1;
         }
@@ -144,7 +159,7 @@ mod tests {
 
     #[test]
     fn a_divider_keeps_its_distance_from_the_pointer() {
-        let from = [400, 120, 80, 60, 90];
+        let from = vec![400, 120, 80, 60, 90];
         let d = Drag { k: 1, grip: -3, from };
         assert_eq!(target(&d, 517), 120, "taken 3 px left of the divider: nothing jumps on the press");
         assert_eq!(target(&d, 537), 140);

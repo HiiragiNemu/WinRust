@@ -197,6 +197,7 @@ fn read_sorted(dir: &PathBuf, (col, asc): (usize, bool), complete: bool) -> Resu
             };
             let path = e.path();
             let name = if n == 0 { exact::show_name(&e.file_name()) } else { exact::show_name(path.as_os_str()) };
+            if !desk() && let Some(ref md) = m { media_props::note_created(&exact::row_path(dir, &name), md.creation_time()); }
             rows.push(row_at(name, &path, m.as_ref()));
         }
     }
@@ -204,7 +205,7 @@ fn read_sorted(dir: &PathBuf, (col, asc): (usize, bool), complete: bool) -> Resu
     if !desk() { folder_dates::apply(dir, &mut rows); }
     if !desk() { fill_known_sizes(dir, &mut rows); } // sizes found earlier this session: a tab opened again shows them at once
     if !desk() && col == sort_extra::DURATION_COL { sort_extra::fill_cached(dir, &mut rows); }
-    sort_rows(&mut rows, col, asc, by);
+    super::sort_rows_in(Some(dir), &mut rows, col, asc, by, true);
     if desk() { rows.splice(0..0, special_desktop_rows()); } // the pinned system rows (desk_sys.rs), whatever the sort
     Ok(rows)
 }
