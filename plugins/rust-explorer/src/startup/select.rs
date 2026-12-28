@@ -16,12 +16,13 @@ fn norm_dir_eq(a: &Path, b: &Path) -> bool {
 
 /// Drains and selects any pending `SHOpenFolderAndSelectItems` target for the folder now shown.
 pub(crate) fn drain_pending_select(h: HWND) {
+    if listing::loading() { return; }
     let cur = cur_dir();
     let name = PENDING_SELECT.with_borrow_mut(|slot| {
         slot.as_ref().is_some_and(|(d, _)| norm_dir_eq(d, &cur)).then(|| slot.take().unwrap().1)
     });
-    if let Some(name) = name && !select_row(&name) {
-        let _ = wm::SELECT.post(h as isize, name);
+    if let Some(name) = name {
+        select_row_or_reload(h, &name);
     }
 }
 
@@ -121,11 +122,9 @@ pub(crate) fn select_row(name: &str) -> bool {
             put(list, LVM_ENSUREVISIBLE, i, 0);
             center_row(list, i);
         } else {
-            let parent = GetParent(list);
-            if !parent.is_null() {
-                PENDING_SELECT.set(Some((cur_dir(), name.to_owned())));
-                let _ = wm::SELECT.post(parent as isize, name.to_owned());
-            }
+            // Defer scrolling until WM_SIZE / ShowWindow gives the list a non-zero viewport;
+            // do not repost WM_SELECT here or a minimized/0x0 window would spin in a tight loop.
+            PENDING_SELECT.set(Some((cur_dir(), name.to_owned())));
         }
         let parent = GetParent(list);
         if !parent.is_null() && !desk() {

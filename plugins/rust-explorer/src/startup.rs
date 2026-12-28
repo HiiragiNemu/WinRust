@@ -207,7 +207,7 @@ fn wait_select(dir: &Path) {
     let (cls, title) = (w("STATIC"), w(""));
     let h = unsafe { CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, cls.as_ptr(), title.as_ptr(), WS_POPUP, 0, 0, 0, 0, 0 as _, 0 as _, 0 as _, ptr::null()) };
     if h.is_null() { return; }
-    for desktop_pidl in [false, true] { let _ = shellwin::add(h as isize, dir, true, desktop_pidl); }
+    shellwin::register_transient(h as isize, dir);
     unsafe { SetTimer(h, 1, 22_000, None); }
     let mut msg: MSG = unsafe { std::mem::zeroed() };
     while winrust_common::msg::next(&mut msg) {

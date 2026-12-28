@@ -136,6 +136,9 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
                     static WAS_MINIMIZED: AtomicBool = AtomicBool::new(false);
                     ui::layout_children(cw, ch);
                     InvalidateRect(h, ptr::null(), 0);
+                    if cw > 0 && ch > 0 && wp != SIZE_MINIMIZED as usize {
+                        startup::drain_pending_select(h);
+                    }
                     if wp == SIZE_MINIMIZED as usize {
                         WAS_MINIMIZED.store(true, Relaxed);
                     } else if WAS_MINIMIZED.swap(false, Relaxed) && ST.with_borrow(|st| !st.dir.as_os_str().is_empty()) {
