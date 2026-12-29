@@ -225,7 +225,7 @@ pub unsafe fn measure_columns(list: HWND, keep: bool) {
 /// A folder size arrived from the background walk: widen the Size column (and its minimum) when the new value
 /// needs more room than any value before it, so folder sizes are never cut off.
 pub unsafe fn folder_size_fits(list: HWND, size: u64) {
-    if list.is_null() { return; }
+    if list.is_null() || hscroll::active() { return; }
     let mut min = COL_MIN_DYN.with_borrow(|c| c.clone());
     if min.len() < 4 || min[2] == 0 { return; }
     let dc = GetDC(list);
