@@ -19,8 +19,9 @@ impl IDropSource_Impl for PlainDropSource_Impl {
     fn GiveFeedback(&self, _: DROPEFFECT) -> HRESULT { DRAGDROP_S_USEDEFAULTCURSORS }
 }
 
-/// Starts an OLE drag of `paths`. A non-null `list` supplies the shell's default drag image; desktop icon drags
-/// pass null and draw their own live, snapped target preview.
+/// Starts an OLE drag of `paths`. A non-null `list` attaches an Explorer-style translucent drag preview
+/// bitmap (with multi-item stack & count badge and drop-description text), falling back to the list
+/// window only if bitmap creation fails; desktop icon drags pass null and draw their own live, snapped preview.
 pub fn drag(h: *mut c_void, list: *mut c_void, paths: &[PathBuf]) -> Result<()> {
     unsafe {
         let hwnd = HWND(h);
@@ -32,7 +33,12 @@ pub fn drag(h: *mut c_void, list: *mut c_void, paths: &[PathBuf]) -> Result<()> 
             DoDragDrop(&data, &src, allowed, &mut eff).ok()?;
             return Ok(());
         }
-        if let Ok(helper) = CoCreateInstance::<_, IDragSourceHelper>(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER) {
+        if !super::drag_image::attach(&data, paths)
+            && let Ok(helper) = CoCreateInstance::<_, IDragSourceHelper>(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER)
+        {
+            if let Ok(helper2) = helper.cast::<IDragSourceHelper2>() {
+                let _ = helper2.SetFlags(DSH_ALLOWDROPDESCRIPTIONTEXT.0 as u32);
+            }
             let mut pt = POINT::default();
             let ppt = if GetCursorPos(&mut pt).is_ok() {
                 let mut c = windows_sys::Win32::Foundation::POINT { x: pt.x, y: pt.y };
@@ -191,6 +197,12 @@ fn drag_data(hwnd: HWND, paths: &[PathBuf]) -> Result<IDataObject> {
     }
     Ok(data)
 }
+
+#[cfg(test)]
+pub(super) fn drag_data_for_test(hwnd: HWND, paths: &[PathBuf]) -> Result<IDataObject> {
+    drag_data(hwnd, paths)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
