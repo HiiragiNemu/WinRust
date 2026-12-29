@@ -230,7 +230,9 @@ pub unsafe fn measure_columns(list: HWND, keep: bool) {
                 fit(2, &size_text(size));
             }
         }
+        let mut has_rows = false;
         for r in st.rows.iter().filter(|r| !r.hdr).take(2000) {
+            has_rows = true;
             if drives {
                 let free = drive_text(&r.name, 1);
                 fit(0, &free);
@@ -241,6 +243,12 @@ pub unsafe fn measure_columns(list: HWND, keep: bool) {
                 fit(0, &friendly_date_in(date_text(r.shown_time()), &days));
                 fit(1, &type_text(&r.name, r.dir));
             }
+        }
+        // Keep Date modified and Type at readable widths in empty folders and during the Loading placeholder.
+        if !drives && !has_rows {
+            let sample_time = windows_sys::Win32::Foundation::SYSTEMTIME { wYear: 2026, wMonth: 12, wDay: 28, wHour: 23, wMinute: 59, ..unsafe { std::mem::zeroed() } };
+            fit(0, &crate::date_format::current().display(&sample_time));
+            fit(1, &type_text("", true));
         }
     });
     if fitted::of(list) {
@@ -344,6 +352,48 @@ mod tests {
             }
             DeleteDC(dc);
             set_dpi(96);
+        }
+    }
+
+    #[test]
+    fn empty_folder_keeps_readable_date_and_type_widths() {
+        let _list_lock = crate::wm::LISTING_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        unsafe {
+            InitCommonControlsEx(&INITCOMMONCONTROLSEX { dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32, dwICC: ICC_LISTVIEW_CLASSES });
+            set_dpi(96);
+            let host = CreateWindowExW(0, w("STATIC").as_ptr(), ptr::null(), WS_POPUP, 0, 0, 900, 300, ptr::null_mut(), ptr::null_mut(), ptr::null_mut(), ptr::null());
+            let list = CreateWindowExW(0, w("SysListView32").as_ptr(), ptr::null(), WS_CHILD | LVS_REPORT | LVS_OWNERDATA, 0, 0, 880, 260, host, ptr::null_mut(), ptr::null_mut(), ptr::null());
+            for (i, title) in [(0, "Name"), (1, "Date"), (2, "Type"), (3, "Size"), (4, "Status")] {
+                crate::col(list, i, title, sc(60));
+            }
+            let prev = ST.with_borrow_mut(|st| {
+                let old = (st.dir.clone(), std::mem::take(&mut st.rows), st.list, st.main_list, st.thumbs);
+                st.dir = PathBuf::from(r"C:\EmptyFolder");
+                st.list = list;
+                st.main_list = list;
+                st.thumbs = false;
+                old
+            });
+            let old_col_w = COL_W.get();
+            let old_col_min = COL_MIN.get();
+            measure_columns(list, false);
+            let dc = GetDC(list);
+            let f_reg = list_fonts().1 as HFONT;
+            let of = SelectObject(dc, f_reg as HGDIOBJ);
+            let sample_time = windows_sys::Win32::Foundation::SYSTEMTIME { wYear: 2026, wMonth: 12, wDay: 28, wHour: 23, wMinute: 59, ..std::mem::zeroed() };
+            let want_date = cell_width(dc, &crate::date_format::current().display(&sample_time), sc(CELL_RIGHT));
+            let want_type = cell_width(dc, &type_text("", true), sc(CELL_RIGHT));
+            SelectObject(dc, of);
+            ReleaseDC(list, dc);
+            let got = COL_W.get();
+            assert!(got[0] >= want_date, "empty Date modified width {} < sample {}", got[0], want_date);
+            assert!(got[1] >= want_type, "empty Type width {} < sample {}", got[1], want_type);
+            COL_W.set(old_col_w);
+            COL_MIN.set(old_col_min);
+            ST.with_borrow_mut(|st| {
+                st.dir = prev.0; st.rows = prev.1; st.list = prev.2; st.main_list = prev.3; st.thumbs = prev.4;
+            });
+            DestroyWindow(host);
         }
     }
 }

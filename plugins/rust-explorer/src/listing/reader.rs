@@ -41,6 +41,8 @@ thread_local! {
 pub(crate) fn loading() -> bool { LOADING.get().is_some() }
 /// The list shows a folder's rows now.
 pub(super) fn loaded() { LOADING.set(None); }
+#[cfg(test)]
+pub(super) fn set_loading_for_test(req: Option<u32>) { LOADING.set(req); }
 
 /// Reads `dir` in its own order; on a worker.
 fn read(dir: PathBuf) -> Read {
