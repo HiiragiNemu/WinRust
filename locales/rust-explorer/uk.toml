@@ -548,3 +548,6 @@
 "rust_explorer.sort_by_date_modified" = "За датою зміни"
 "rust_explorer.sort_by_type" = "За типом"
 "rust_explorer.sort_by_size" = "За розміром"
+"rust_explorer.search_box_position" = "Розташування поля пошуку"
+"rust_explorer.bottom_status_bar" = "Нижній рядок стану"
+"rust_explorer.top_address_bar" = "Верхній адресний рядок"

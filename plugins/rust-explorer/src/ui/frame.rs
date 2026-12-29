@@ -85,6 +85,7 @@ pub unsafe fn restyle(h: HWND) {
     for f in [a, b].into_iter().filter(|&f| f != 0) {
         DeleteObject(f as HGDIOBJ);
     }
+    status_restyle();
     dark_title(h);
     if !list.is_null() { extend_titlebar_frame(h); }
     dark_mode();

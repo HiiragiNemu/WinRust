@@ -548,3 +548,6 @@
 "rust_explorer.sort_by_date_modified" = "Değiştirilme tarihine göre sırala"
 "rust_explorer.sort_by_type" = "Türe göre sırala"
 "rust_explorer.sort_by_size" = "Boyuta göre sırala"
+"rust_explorer.search_box_position" = "Arama kutusu konumu"
+"rust_explorer.bottom_status_bar" = "Alt durum çubuğu"
+"rust_explorer.top_address_bar" = "Üst adres çubuğu"

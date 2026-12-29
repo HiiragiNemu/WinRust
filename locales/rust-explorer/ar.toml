@@ -548,3 +548,6 @@
 "rust_explorer.sort_by_date_modified" = "فرز حسب تاريخ التعديل"
 "rust_explorer.sort_by_type" = "فرز حسب النوع"
 "rust_explorer.sort_by_size" = "فرز حسب الحجم"
+"rust_explorer.search_box_position" = "موضع مربع البحث"
+"rust_explorer.bottom_status_bar" = "شريط الحالة السفلي"
+"rust_explorer.top_address_bar" = "شريط العناوين العلوي"

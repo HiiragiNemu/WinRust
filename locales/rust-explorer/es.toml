@@ -547,3 +547,6 @@
 "rust_explorer.sort_by_date_modified" = "Ordenar por fecha de modificación"
 "rust_explorer.sort_by_type" = "Ordenar por tipo"
 "rust_explorer.sort_by_size" = "Ordenar por tamaño"
+"rust_explorer.search_box_position" = "Posición del cuadro de búsqueda"
+"rust_explorer.bottom_status_bar" = "Barra de estado inferior"
+"rust_explorer.top_address_bar" = "Barra de direcciones superior"

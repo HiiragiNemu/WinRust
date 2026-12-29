@@ -34,6 +34,15 @@ pub(crate) unsafe fn refresh_window(h: HWND) {
     if ui::recent() { show_recent(h); } else { reload_kept(h); }
 }
 
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn append_search_pos_submenu(parent: HMENU) {
+    let sub = CreatePopupMenu();
+    let bottom = ui::search_bar_bottom();
+    menu::item(sub, 74, "\u{E721}", tr!("rust_explorer.bottom_status_bar"), bottom);
+    menu::item(sub, 75, "\u{E721}", tr!("rust_explorer.top_address_bar"), !bottom);
+    menu::submenu(parent, "\u{E721}", tr!("rust_explorer.search_box_position"), sub);
+}
+
 /// Right click on empty space: the folder's own menu.
 #[allow(unsafe_op_in_unsafe_fn)]
 pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
@@ -45,11 +54,14 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         let views = CreatePopupMenu();
         viewmode::append(views);
         menu::submenu(menu, "\u{E890}", viewmode::title(), views);
+        append_search_pos_submenu(menu);
         start_dir::append(menu, &dir);
         match menu::track(h, menu) as usize {
             0 => {}
             1 => { ui::nav_refresh(); reload_kept(h); }
             id if ui::handle_nav_vis(h, id) => {}
+            74 => ui::set_search_bar_bottom(h, true),
+            75 => ui::set_search_bar_bottom(h, false),
             id if (ownstyle::FIRST..=ownstyle::LAST).contains(&id) => ownstyle::pick(h, id),
             id if (start_dir::FIRST..=start_dir::LAST).contains(&id) => start_dir::pick(h, id, &dir),
             id => viewmode::pick(h, id),
@@ -112,6 +124,7 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
             menu::item(prefs, 66, "\u{E72E}", tr!("rust_explorer.protected_operating_system_files"), SHOW_SYSTEM.load(Relaxed));
         }
         menu::item(prefs, 32, "\u{E737}", tr!("rust_explorer.all_folders_in_one_window"), single_marker().exists());
+        append_search_pos_submenu(prefs);
         start_dir::append(prefs, &cur_dir());
         smart::add_menu(prefs);
         if !smart::enabled() {
@@ -230,6 +243,8 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         49 => return flip_marker(&zip_default_marker()),
         63 => return ask_delete::flip(),
         70 => return ask_delete::flip_permanent_default(),
+        74 => { ui::set_search_bar_bottom(h, true); return; }
+        75 => { ui::set_search_bar_bottom(h, false); return; }
         57 => return flip_marker(&full_menu_marker()),
         64 => return switch_folder_program(h),
         16 => toggle_show_hidden(), // the reload below lists them
@@ -330,7 +345,7 @@ mod tests {
         let bg_ids: &[usize] = &[
             1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
             20, 21, 22, 23, 28, 29, 30, 31, 32, 33, 34, 35, 36, 40, 41, 42, 43, 44,
-            45, 46, 47, 48, 49, 56, 57, 58, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 90, 91, MENU_MORE as usize,
+            45, 46, 47, 48, 49, 56, 57, 58, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 74, 75, 90, 91, MENU_MORE as usize,
         ];
         let ranges = [
             ("folder selection", selmenu::ALL..=selmenu::INVERT),

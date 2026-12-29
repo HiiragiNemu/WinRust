@@ -547,3 +547,6 @@
 "rust_explorer.sort_by_date_modified" = "Seřadit podle data změny"
 "rust_explorer.sort_by_type" = "Seřadit podle typu"
 "rust_explorer.sort_by_size" = "Seřadit podle velikosti"
+"rust_explorer.search_box_position" = "Poloha vyhledávacího pole"
+"rust_explorer.bottom_status_bar" = "Spodní stavový řádek"
+"rust_explorer.top_address_bar" = "Horní adresní řádek"

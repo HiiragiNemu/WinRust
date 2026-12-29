@@ -547,3 +547,6 @@
 "rust_explorer.sort_by_date_modified" = "수정한 날짜순 정렬"
 "rust_explorer.sort_by_type" = "유형순 정렬"
 "rust_explorer.sort_by_size" = "크기순 정렬"
+"rust_explorer.search_box_position" = "검색 상자 위치"
+"rust_explorer.bottom_status_bar" = "하단 상태 표시줄"
+"rust_explorer.top_address_bar" = "상단 주소 표시줄"

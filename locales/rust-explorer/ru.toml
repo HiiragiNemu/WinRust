@@ -547,3 +547,6 @@
 "rust_explorer.sort_by_date_modified" = "По дате изменения"
 "rust_explorer.sort_by_type" = "По типу"
 "rust_explorer.sort_by_size" = "По размеру"
+"rust_explorer.search_box_position" = "Положение строки поиска"
+"rust_explorer.bottom_status_bar" = "В нижней строке состояния"
+"rust_explorer.top_address_bar" = "В верхней адресной строке"

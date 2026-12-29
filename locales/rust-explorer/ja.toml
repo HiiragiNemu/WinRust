@@ -548,3 +548,6 @@
 "rust_explorer.sort_by_date_modified" = "更新日時で並べ替え"
 "rust_explorer.sort_by_type" = "種類で並べ替え"
 "rust_explorer.sort_by_size" = "サイズで並べ替え"
+"rust_explorer.search_box_position" = "検索ボックスの位置"
+"rust_explorer.bottom_status_bar" = "下部のステータス バー"
+"rust_explorer.top_address_bar" = "上部のアドレス バー"

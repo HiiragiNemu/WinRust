@@ -548,3 +548,6 @@
 "rust_explorer.sort_by_date_modified" = "Trier par date de modification"
 "rust_explorer.sort_by_type" = "Trier par type"
 "rust_explorer.sort_by_size" = "Trier par taille"
+"rust_explorer.search_box_position" = "Position de la zone de recherche"
+"rust_explorer.bottom_status_bar" = "Barre d’état inférieure"
+"rust_explorer.top_address_bar" = "Barre d’adresse supérieure"

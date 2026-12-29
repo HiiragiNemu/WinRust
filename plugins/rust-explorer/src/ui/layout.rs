@@ -75,18 +75,27 @@ pub(crate) fn layout(cw: i32, n: usize) -> Layout {
     let more = if slots == 0 { rc(0, by0, cw, by1) } else { take_right(1) };
     let sort = take_right(8);
     let view = take_right(7);
-    let search = take_right(3);
+    let search = if search_bar_bottom() { hidden } else { take_right(3) };
+    let right_bound = if search.right > search.left {
+        search.left
+    } else if view.right > view.left {
+        view.left
+    } else if sort.right > sort.left {
+        sort.left
+    } else {
+        more.left
+    };
     let (can_new, drives) = ST.with(|s| s.try_borrow().map_or((false, false), |s| (can_create(&s.dir), this_pc(&s.dir))));
     let new_left = reload.right + sc(6);
     let new = if can_new && slots >= 9 {
-        let room = search.left - new_left - sc(8);
+        let room = right_bound - new_left - sc(8);
         let width = if new_button_w() <= room { new_button_w() } else { bs };
         if width <= room { rc(new_left, by0, new_left + width, by1) } else { hidden }
     } else { hidden };
-    // A separate address row frees the whole gap between navigation and Search.
+    // A separate address row frees the whole gap between navigation and the right toolbar buttons.
     let start = new.right.max(left - gap) + sc(8);
     let reserve = if separate_address(cw) { 0 } else { sc(120) + sc(8) };
-    let limit = search.left - sc(8) - reserve;
+    let limit = right_bound - sc(8) - reserve;
     let cmds: Vec<RECT> = if drives || slots < 8 { vec![] } else {
         (0..CMD_GLYPHS.len() as i32).map(|i| {
             let x = start + i * step;
@@ -97,7 +106,7 @@ pub(crate) fn layout(cw: i32, n: usize) -> Layout {
         let left = sc(12).min(cw / 2);
         rc(left, sc(CHROME_H), cw - left, chrome_height(cw) - sc(3))
     } else {
-        rc(cmds.last().map_or(start, |r| r.right + sc(8)), by0, search.left - sc(8), by1)
+        rc(cmds.last().map_or(start, |r| r.right + sc(8)), by0, right_bound - sc(8), by1)
     };
     Layout { tabs, close, tabs_prev, tabs_next, tab_first, tab_visible, plus, cap_min, cap_max, cap_close, back, fwd, up, reload, new, pill, search, view, sort, more, cmds }
 }

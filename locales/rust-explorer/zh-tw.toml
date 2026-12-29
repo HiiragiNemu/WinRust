@@ -547,3 +547,6 @@
 "rust_explorer.sort_by_date_modified" = "依修改日期排序"
 "rust_explorer.sort_by_type" = "依類型排序"
 "rust_explorer.sort_by_size" = "依大小排序"
+"rust_explorer.search_box_position" = "搜尋欄位置"
+"rust_explorer.bottom_status_bar" = "底部狀態列"
+"rust_explorer.top_address_bar" = "頂部位址列"
