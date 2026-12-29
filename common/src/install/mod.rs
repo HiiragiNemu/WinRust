@@ -57,7 +57,7 @@ pub use transition::write_atomic;
 pub use updates::{
     RELEASE_BASE, RELEASES_FIT_CPU, check_latest_unelevated, friendly_update_error,
     is_fullscreen_or_busy, is_up_to_date, latest_stable_version, no_release_for_cpu,
-    parse_apply_uri, parse_manifest_version, parse_ver, up_to_date,
+    parse_apply_uri, parse_manifest_version, parse_ver, release_download_curl_args, up_to_date,
 };
 
 /// The "Installed apps" entry in HKLM: WinRust can be removed from Windows Settings even when the downloaded exe is gone (#178).
