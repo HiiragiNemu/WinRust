@@ -75,12 +75,12 @@ pub(super) unsafe fn paint(h: HWND) {
     // capped and narrows with it; other files show their 48 DIP type icon
     if info.pic {
         match geo.shown {
-            Shown::Image(b) => paint_image(dc, b as HBITMAP, geo.pad, geo.pad, geo.pic_w, geo.pic_h),
-            Shown::Failed => paint_icon(dc, info.icon, geo.pad, geo.pad, geo.icon_px),
+            Shown::Image(b) => paint_image(dc, b as HBITMAP, geo.pad, geo.top_pad, geo.pic_w, geo.pic_h),
+            Shown::Failed => paint_icon(dc, info.icon, geo.pad, geo.top_pad, geo.icon_px),
             Shown::Pending => {}
         }
     } else {
-        paint_icon(dc, info.icon, geo.pad, geo.pad, geo.icon_px);
+        paint_icon(dc, info.icon, geo.pad, geo.top_pad, geo.icon_px);
     }
 
     let mut layout = build_layout(dc, &info, &geo);
