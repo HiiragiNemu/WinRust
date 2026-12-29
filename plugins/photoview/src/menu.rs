@@ -92,27 +92,34 @@ pub(crate) fn open(hwnd: HWND, lp: LPARAM) {
     } else {
         tr!("photoview.menu.fullscreen")
     };
-    // None: a line between two groups; `false`: greyed without a picture
+    let zoom200 = tr!("photoview.menu.zoom_200");
+    let free_zoom_lbl = tr!("photoview.menu.free_zoom");
+    let settings_lbl = tr!("photoview.menu.settings");
+    let free_on = APP.with_borrow(|a| a.prefs.free_zoom);
+    // None: a line between two groups; (action, label, enabled, checked)
     let items = [
-        Some((KeyAction::Copy, copy.to_string(), true)),
-        Some((KeyAction::Print, own(Action::PhotoPrint), picture)),
-        Some((KeyAction::Reveal, folder.to_string(), true)),
-        Some((KeyAction::Background, background.to_string(), picture)),
+        Some((KeyAction::Copy, copy.to_string(), true, false)),
+        Some((KeyAction::Print, own(Action::PhotoPrint), picture, false)),
+        Some((KeyAction::Reveal, folder.to_string(), true, false)),
+        Some((KeyAction::Background, background.to_string(), picture, false)),
         None,
-        Some((KeyAction::ActualSize, own(Action::PhotoActualSize), picture)),
-        Some((KeyAction::Fit, own(Action::PhotoFit), picture)),
-        Some((KeyAction::Rotate(true), own(Action::PhotoRotateCw), picture)),
-        Some((KeyAction::Rotate(false), own(Action::PhotoRotateCcw), picture)),
-        Some((KeyAction::Slides, show.to_string(), slides::possible())),
-        Some((KeyAction::FullScreen, full.to_string(), true)),
+        Some((KeyAction::Fit, own(Action::PhotoFit), picture, false)),
+        Some((KeyAction::ActualSize, own(Action::PhotoActualSize), picture, false)),
+        Some((KeyAction::Zoom200, zoom200.to_string(), picture, false)),
+        Some((KeyAction::ToggleFreeZoom, free_zoom_lbl.to_string(), true, free_on)),
+        Some((KeyAction::Rotate(true), own(Action::PhotoRotateCw), picture, false)),
+        Some((KeyAction::Rotate(false), own(Action::PhotoRotateCcw), picture, false)),
+        Some((KeyAction::Slides, show.to_string(), slides::possible(), false)),
+        Some((KeyAction::FullScreen, full.to_string(), true, false)),
         None,
-        Some((KeyAction::Delete, own(Action::PhotoDelete), true)),
+        Some((KeyAction::Settings, settings_lbl.to_string(), true, false)),
+        Some((KeyAction::Delete, own(Action::PhotoDelete), true, false)),
     ];
     let cmd = unsafe {
         let m = CreatePopupMenu();
         for (i, item) in items.iter().enumerate() {
             match item {
-                Some((_, label, on)) => AppendMenuW(m, MF_STRING | if *on { 0 } else { MF_GRAYED }, i + 1, wide(label).as_ptr()),
+                Some((_, label, on, chk)) => AppendMenuW(m, MF_STRING | if *on { 0 } else { MF_GRAYED } | if *chk { MF_CHECKED } else { 0 }, i + 1, wide(label).as_ptr()),
                 None => AppendMenuW(m, MF_SEPARATOR, 0, null()),
             };
         }
