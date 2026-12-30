@@ -9,7 +9,7 @@ pub(crate) const CAP_MIN: i32 = 21; // integrated titlebar minimize button
 pub(crate) const CAP_MAX: i32 = 22; // integrated titlebar maximize / restore button
 pub(crate) const CAP_CLOSE: i32 = 23; // integrated titlebar close button
 pub(crate) const CAP_BTN_W: i32 = 46; // standard Windows 11 caption button width (DIP)
-pub(crate) const TAB_BAR_H: i32 = 36; // height of the merged tab / title bar row (DIP)
+pub(crate) const TAB_BAR_H: i32 = 30; // height of the merged tab / title bar row (DIP)
 
 thread_local! { static CAP_DOWN: Cell<i32> = const { Cell::new(NONE) }; }
 
@@ -28,7 +28,7 @@ pub fn extend_titlebar_frame(h: HWND) {
 pub(crate) fn caption_layout(cw: i32) -> (RECT, RECT, RECT, i32) {
     let empty = rc(0, 0, 0, 0);
     if cw <= 0 { return (empty, empty, empty, 0); }
-    let (cbw, cbh, gap) = (sc(CAP_BTN_W), sc(34), sc(6));
+    let (cbw, cbh, gap) = (sc(CAP_BTN_W), sc(TAB_BAR_H), sc(6));
     let min_tabs = sc(40);
     if cw >= min_tabs + cbw * 3 + gap {
         let cap_close = rc(cw - cbw, 0, cw, cbh);
