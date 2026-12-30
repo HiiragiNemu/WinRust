@@ -85,7 +85,7 @@ pub(crate) fn sort_column(h: HWND, list: HWND, c: usize, asc: bool) {
     SORT_ASC.store(asc, Relaxed);
     if !desk() && !ui::searching() { folders::remember_sort(h, &cur_dir()); }
     let n = resort(list, c, asc);
-    unsafe { ui::measure_columns(list, true) }; // the sort arrow moved: keep the widths the user set, widen if the arrow needs it
+    // Sort-arrow width is reserved up front in measure_columns, so clicking a column header never jumps column widths.
     unsafe { InvalidateRect(put(list, LVM_GETHEADER, 0, 0) as HWND, ptr::null(), 0) }; // the header repaints only the clicked column by itself
     // a new era would also stop a search still streaming in
     if !search_live() { pictures::renumber(); }
@@ -276,8 +276,9 @@ pub(crate) fn maybe_auto_calc_folder_sizes(h: HWND, dir: &Path) {
     let root = is_drive_root(dir);
     let indexed = root && !journal && everything_sizes_enabled()
         && super::poll::network_path(dir, ui::known_local_drive) == Some(false);
+    let by_size = SORT_COL.load(Relaxed) == 3;
     if should_auto_calc_folder_sizes(
-        journal || auto_sizes_marker().exists(),
+        journal || by_size || auto_sizes_marker().exists(),
         thumbs,
         minimized,
         ui::searching(),
@@ -286,7 +287,7 @@ pub(crate) fn maybe_auto_calc_folder_sizes(h: HWND, dir: &Path) {
         indexed,
     ) {
         // The journal validates on demand. Never arm a recursive watcher on a drive root.
-        if journal || root { calc_dir_folder_sizes(h, true, Some(AUTO_SIZE_MAX_DIRS)); }
+        if journal || root || by_size { calc_dir_folder_sizes(h, true, Some(AUTO_SIZE_MAX_DIRS)); }
         else { super::size_watch::start(h, dir); }
     }
 }

@@ -129,11 +129,9 @@ pub unsafe fn measure_columns(list: HWND, keep: bool) {
     let active = crate::extra_cols::active_cols(drives);
     let ncols = list_col_count(list).min(active.len());
     let rest_len = ncols.saturating_sub(1);
-    let sorted_id = if drives { usize::MAX } else { SORT_COL.load(Relaxed) };
     let mut min = vec![0i32; rest_len];
     for (k, m) in min.iter_mut().enumerate() {
         let sub = k + 1;
-        let cid = active[sub];
         let is_last = sub + 1 == ncols;
         let mut buf = [0u16; 128];
         let mut it: HDITEMW = std::mem::zeroed();
@@ -142,9 +140,9 @@ pub unsafe fn measure_columns(list: HWND, keep: bool) {
         it.cchTextMax = 128;
         SendMessageW(hdr, HDM_GETITEMW, sub, &mut it as *mut _ as isize);
         let mut label = wstr(buf.as_ptr());
-        let is_sorted = sorted_id == cid;
-        if is_sorted { label.push_str(if SORT_ASC.load(Relaxed) { "  \u{2191}" } else { "  \u{2193}" }); }
-        let old = SelectObject(dc, if is_sorted { f_bold } else { f_reg } as HGDIOBJ);
+        // Always reserve bold sort-arrow room on sortable headers so clicking a column header never shifts widths.
+        if !drives { label.push_str("  \u{2191}"); }
+        let old = SelectObject(dc, if drives { f_reg } else { f_bold } as HGDIOBJ);
         *m = cell_width(dc, &label, if is_last { size_inset() } else { sc(HEADER_RIGHT) });
         SelectObject(dc, old);
     }

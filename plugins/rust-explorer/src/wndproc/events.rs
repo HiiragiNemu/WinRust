@@ -108,8 +108,8 @@ pub(super) unsafe fn on_dirsize(h: HWND, wp: WPARAM) -> LRESULT {
             if let Some(i) = row { put(list, LVM_REDRAWITEMS, i, i as isize); }
             if !desk() && !ui::searching() {
                 ui::folder_size_fits(main, n);
-                // sorted by Size: sort again once the burst of sizes settles, with the same items selected
-                if SORT_COL.load(Relaxed) == 3 { SetTimer(h, RESORT_TIMER, 120, None); }
+                // sorted by Size: debounce resort until the burst of folder sizes settles so rows don't jump repeatedly
+                if SORT_COL.load(Relaxed) == 3 { SetTimer(h, RESORT_TIMER, 750, None); }
             }
             details::refresh();
         }
