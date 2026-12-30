@@ -130,9 +130,7 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
             } else if grid_view(h) {
                 !point_on_grid(h, cr, pt)
             } else if grouped {
-                let mut ht: LVHITTESTINFO = std::mem::zeroed();
-                ht.pt = pt;
-                SendMessageW(h, LVM_HITTEST, 0, &mut ht as *mut _ as isize) < 0
+                grouped_icon_item_at(h, cr, pt).is_none()
             } else {
                 false
             };
