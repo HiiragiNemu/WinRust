@@ -249,7 +249,7 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             let hot = ROWHOT.get() == i as isize;
             let focus = GetFocus() == list;
             let spacing = compact::cur();
-            let pill = rc(r.left + sc(CARD_X), r.top + sc(spacing.card_top), r.left + row_w - sc(CARD_X), r.bottom - sc(spacing.card_bottom));
+            let pill = rc(r.left + sc(CARD_LEFT), r.top + sc(spacing.card_top), r.left + row_w - sc(CARD_X), r.bottom - sc(spacing.card_bottom));
             let bg = card_bg(sel, hot, focus);
             let card = if bg != base { bg } else { row_bg };
             if clip == clipcue::COPY {
