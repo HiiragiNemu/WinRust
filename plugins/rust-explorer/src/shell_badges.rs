@@ -195,8 +195,15 @@ pub(crate) unsafe fn changed(h: HWND, wp: usize, lp: isize) {
         });
         crate::desk_alpha::request_render(list);
     } else {
-        crate::reload_kept(h);
+        // Refresh cached row icons in-place instead of triggering a full reload_kept() on every global Shell
+        // SHCNE_UPDATEIMAGE broadcast, avoiding unexpected scroll/selection/column-width jumps while browsing.
+        crate::ST.with_borrow_mut(|st| {
+            for row in st.rows.iter_mut().chain(st.hidden.iter_mut().flatten()) {
+                if !row.hdr { row.icon = -1; }
+            }
+        });
         InvalidateRect(list, ptr::null(), 0);
+        let _ = h;
     }
 }
 

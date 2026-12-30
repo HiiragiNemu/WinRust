@@ -196,7 +196,6 @@ pub unsafe fn measure_columns(list: HWND, keep: bool) {
     let (f_reg, f_bold) = (list_fonts().1 as HFONT, font(text_size::dip(13), 600, ui_face()) as HFONT); // the detail font is cached
     let search = searching();
     let drives = ST.with_borrow(|st| this_pc(&st.dir)) && !search;
-    let sorted = if drives { 5 } else { SORT_COL.load(Relaxed).min(4) }; // This PC draws no sort arrow
     let mut min = [0i32; 4];
     for (k, m) in min.iter_mut().enumerate() {
         let i = k + 1;
@@ -207,8 +206,9 @@ pub unsafe fn measure_columns(list: HWND, keep: bool) {
         it.cchTextMax = 128;
         SendMessageW(hdr, HDM_GETITEMW, i, &mut it as *mut _ as isize);
         let mut label = wstr(buf.as_ptr());
-        if sorted == i { label.push_str(if SORT_ASC.load(Relaxed) { "  \u{2191}" } else { "  \u{2193}" }); }
-        let old = SelectObject(dc, if sorted == i { f_bold } else { f_reg } as HGDIOBJ);
+        // Always reserve bold sort-arrow room on sortable headers so clicking a column header never shifts widths.
+        if !drives { label.push_str("  \u{2191}"); }
+        let old = SelectObject(dc, if drives { f_reg } else { f_bold } as HGDIOBJ);
         *m = cell_width(dc, &label, if i == 3 { size_inset() } else { sc(HEADER_RIGHT) });
         SelectObject(dc, old);
     }
