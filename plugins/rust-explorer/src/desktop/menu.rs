@@ -226,7 +226,7 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         }
         45 => toggle_bin_hidden(), // the reload below adds or removes the Recycle Bin row (#1073)
         68 => toggle_sysicons(), // the reload below adds or removes the system rows
-56 => { fences::create(h, Some(at)); return; } // a new fence next to the pointer
+        56 => { fences::create(h, Some(at)); return; } // a new fence next to the pointer
         _ if (viewmode::FIRST..=date_format::LAST).contains(&(id as usize)) => return viewmode::pick(h, id as usize),
         _ if (selmenu::ALL..=selmenu::INVERT).contains(&(id as usize)) && !desk() => return selmenu::pick(id as usize),
         _ if (ownstyle::FIRST..=ownstyle::LAST).contains(&(id as usize)) => return ownstyle::pick(h, id as usize),
@@ -366,7 +366,7 @@ mod tests {
             MENU_OPEN, MENU_OPEN_WITH, MENU_CUT, MENU_COPY, MENU_COPY_PATH, MENU_DELETE,
             MENU_PROPERTIES, MENU_MORE, MENU_WALLPAPER, MENU_LOCATION, MENU_OPEN_TAB,
             MENU_RUNAS, MENU_EDIT, MENU_SHORTCUT, MENU_SHORTCUT_DESKTOP, MENU_BG_FULL,
-            MENU_NEW_FENCE, MENU_START_PIN, MENU_CHECKSUM, MENU_LABEL, MENU_PS_RUN, MENU_COLOR,
+            MENU_NEW_FENCE, MENU_REFRESH, MENU_START_PIN, MENU_CHECKSUM, MENU_LABEL, MENU_PS_RUN, MENU_COLOR,
             MENU_DESK_ICON_LARGE, MENU_DESK_ICON_MED, MENU_DESK_ICON_SMALL, MENU_DESK_ARRANGE,
             MENU_DESK_AUTOSORT, MENU_DESK_TOGGLE_ICONS, MENU_DESK_SORT_NAME, MENU_DESK_SORT_SIZE,
             MENU_DESK_SORT_TYPE, MENU_DESK_SORT_DATE, MENU_DESK_REFRESH, MENU_DESK_PASTE,
@@ -374,7 +374,7 @@ mod tests {
         let unique: std::collections::HashSet<u32> = all_menu_ids.iter().copied().collect();
         assert_eq!(unique.len(), all_menu_ids.len(), "MENU_* constants must be distinct");
         assert!(!is_desktop_layout_cmd(MENU_MORE as i32), "MENU_MORE must not be captured by desktop layout arm");
-        for id in [MENU_MORE, MENU_BG_FULL, MENU_NEW_FENCE] {
+        for id in [MENU_MORE, MENU_BG_FULL, MENU_NEW_FENCE, MENU_REFRESH] {
             assert!(id > 0x7FFF, "shell extra/more menu id {id:#x} must be outside QueryContextMenu 1..=0x7FFF");
             assert!(!(viewmode::FIRST..=date_format::LAST).contains(&(id as usize)));
             assert!(!(ownstyle::FIRST..=ownstyle::LAST).contains(&(id as usize)));
