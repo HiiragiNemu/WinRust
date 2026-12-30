@@ -224,14 +224,14 @@ pub(crate) unsafe fn draw_group_heading(dc: HDC, area: RECT, title: &str, folded
     fill_rect_solid(dc, &area, bg);
     if hot { fill(dc, area, mix(bg, pal().text, 0.055), 0); }
     SetBkMode(dc, TRANSPARENT as i32);
-    let h = area.bottom - area.top;
     let x0 = area.left + sc(14);
+    let band_b = (area.bottom - 1).max(area.top);
     let glyph = kept_font(11, 400, winrust_common::style::icon_face()) as HFONT;
     let ofg = SelectObject(dc, glyph);
-    text(dc, if folded { "\u{E76C}" } else { "\u{E70D}" }, rc(x0, area.top + sc(7).min((h - sc(23)).max(0)), x0 + sc(18), area.bottom), pal().dim, DT_LEFT);
+    text(dc, if folded { "\u{E76C}" } else { "\u{E70D}" }, rc(x0, area.top, x0 + sc(18), band_b), pal().dim, DT_LEFT);
     SelectObject(dc, ofg);
     let of = SelectObject(dc, list_fonts().0 as HFONT);
-    text(dc, title, rc(x0 + sc(20), area.top + sc(8).min((h - sc(22)).max(0)), area.right, area.bottom), pal().accent, DT_LEFT);
+    text(dc, title, rc(x0 + sc(20), area.top - sc(1), area.right, band_b - sc(1)), pal().accent, DT_LEFT);
     SelectObject(dc, of);
     fill(dc, rc(area.left + sc(16), area.bottom - 1, area.right - sc(16), area.bottom), pal().line, 0);
 }

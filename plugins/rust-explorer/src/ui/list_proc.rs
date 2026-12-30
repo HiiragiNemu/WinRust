@@ -212,7 +212,7 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
                     let mut client = RECT::default();
                     GetClientRect(h, &mut client);
                     if r.right < client.right && r.right > r.left {
-                        fill(dc, rc(r.right - 1, r.top + sc(8), r.right, r.bottom - sc(8)), pal().line, 0);
+                        fill(dc, rc(r.right - 1, r.top + sc(5), r.right, r.bottom - sc(5)), pal().line, 0);
                     }
                     let mut buf = [0u16; 128];
                     let mut it: HDITEMW = std::mem::zeroed();
@@ -234,7 +234,7 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
                     if let Some(b) = all { checks::draw(dc, b, checks::all_marked(h)); }
                     let left = all.map_or(r.left + sc(CELL_LEFT), |b| b.right + sc(8));
                     let pad_r = if is_last { size_inset() } else { sc(HEADER_RIGHT) };
-                    text(dc, &format!("{}{arrow}", wstr(buf.as_ptr())), rc(left, r.top, r.right - pad_r, r.bottom), if sorted { pal().text } else { pal().dim }, if right_align { DT_RIGHT } else { DT_LEFT });
+                    text(dc, &format!("{}{arrow}", wstr(buf.as_ptr())), rc(left, r.top - sc(1), r.right - pad_r, r.bottom - sc(1)), if sorted { pal().text } else { pal().dim }, if right_align { DT_RIGHT } else { DT_LEFT });
                     SelectObject(dc, of);
                     CDRF_SKIPDEFAULT as isize
                 }
