@@ -288,7 +288,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         Ok(sh::MenuChoice::Custom(MENU_RUNAS)) => crate::actions::run_admin(h, &paths[0], None),
         Ok(sh::MenuChoice::Custom(MENU_EDIT)) => run_verb(h, &paths[0], "edit"),
         Ok(sh::MenuChoice::Custom(MENU_PS_RUN)) => run_ps(h, &paths[0]),
-        Ok(sh::MenuChoice::Custom(id @ (MENU_CUT | MENU_COPY))) => if let Err(e) = sh::clip_set(h, paths, id == MENU_CUT) { warn(h, &e.message()) },
+        Ok(sh::MenuChoice::Custom(id @ (MENU_CUT | MENU_COPY))) => copy_paths(h, paths, id == MENU_CUT),
         Ok(sh::MenuChoice::Custom(MENU_COPY_PATH)) => if let Err(e) = sh::clip_text(h, &path_text(paths)) { warn(h, &e.message()) },
         Ok(sh::MenuChoice::Custom(MENU_DELETE)) | Ok(sh::MenuChoice::Delete) => {
             if unsafe { GetKeyState(0x10) } < 0 { delete_permanently(h, paths, true); } else { delete_key(h, paths); }
@@ -298,8 +298,10 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
             paste_here(h, &target.to_owned());
         }
         Ok(sh::MenuChoice::Shell { mutates }) => {
-            if mutates { record_unsupported(); }
-            after_job(h);
+            if mutates {
+                record_unsupported();
+                after_job(h);
+            }
         }
         Ok(sh::MenuChoice::Custom(MENU_LOCATION)) => if let Some(t) = loc_target {
             if desk() { show_in_folder(&t) } else { open_location_in_tab(h, &t) }

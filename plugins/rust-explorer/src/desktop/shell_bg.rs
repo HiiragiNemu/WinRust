@@ -98,6 +98,8 @@ pub(super) unsafe fn try_shell_bg(h: HWND, dir: &Path, desktop: bool, at: Option
         extra.push((MENU_NEW_FENCE, new_fence_label()));
     } else {
         extra.push((MENU_REFRESH, tr!("rust_explorer.refresh")));
+        extra.push((MENU_BG_PASTE, tr!("rust_explorer.paste")));
+        extra.push((MENU_BG_PASTE_SHORTCUT, paste_shortcut_label()));
     }
     extra.push((MENU_BG_FULL, full_menu_label()));
     if console_dir(dir) {
@@ -112,10 +114,15 @@ pub(super) unsafe fn try_shell_bg(h: HWND, dir: &Path, desktop: bool, at: Option
     match picked {
         Ok(sh::MenuChoice::Custom(id)) if id == MENU_BG_FULL => flip_marker(&full_menu_marker()),
         Ok(sh::MenuChoice::Custom(id)) if id == MENU_REFRESH => super::menu::refresh_window(h),
+        Ok(sh::MenuChoice::Custom(id)) if id == MENU_BG_PASTE => paste_here(h, &dir.to_path_buf()),
+        Ok(sh::MenuChoice::Custom(id)) if id == MENU_BG_PASTE_SHORTCUT => {
+            let made = paste_shortcuts(h, &dir.to_path_buf());
+            reload_then(h, move || if !desk() && !made.is_empty() { select_paths(&made); });
+        }
         Ok(sh::MenuChoice::Custom(id)) if terminals::handle_id(h, id, &custom_terms, dir) => {}
         Ok(sh::MenuChoice::Custom(id)) if id == MENU_PROPERTIES => properties(&dir.to_path_buf()),
         Ok(sh::MenuChoice::Custom(id)) if desktop => handle_desktop_custom(h, dir, id, at),
-        Ok(sh::MenuChoice::Paste) => { paste(h, &dir.to_path_buf()); reload(h); }
+        Ok(sh::MenuChoice::Paste) => paste_here(h, &dir.to_path_buf()),
         Ok(sh::MenuChoice::Shell { mutates }) if should_reload_after_shell(desktop, mutates) => {
             if mutates { record_unsupported(); }
             reload(h);

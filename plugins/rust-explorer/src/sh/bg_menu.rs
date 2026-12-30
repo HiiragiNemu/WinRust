@@ -10,7 +10,7 @@ use windows::{
 use super::{
     fileop::item,
     menu::{MenuTarget, show_target},
-    menu_util::{MenuChoice, MenuHandler, MenuMessages, command_verb_offset, hide_shell_open_location, hide_shell_pins, hide_shell_start_pins, insert_folder_bg_extras, insert_selection_extras, is_plain_command, query_shell_menu_range},
+    menu_util::{MenuChoice, MenuHandler, MenuMessages, command_verb_offset, find_verb_pos, hide_shell_open_location, hide_shell_pins, hide_shell_start_pins, insert_folder_bg_extras, insert_selection_extras, is_plain_command, query_shell_menu_range},
 };
 
 pub(super) const SINGLE_FIRST: u32 = 1;
@@ -97,7 +97,8 @@ impl ContextMenus {
         self.hide_pins(menu, extra.iter().any(|(id, _)| *id == crate::MENU_PIN));
         unsafe {
             if at_bottom {
-                insert_folder_bg_extras(menu, extra);
+                let has_shell_paste = find_verb_pos(&self.primary, menu, "paste").is_some();
+                insert_folder_bg_extras(menu, extra, has_shell_paste, crate::sh::can_paste(), crate::sh::can_paste_link() && !crate::in_zip());
             } else {
                 insert_selection_extras(&self.primary, menu, extra);
             }
@@ -496,7 +497,8 @@ mod tests {
     }
 
     #[test]
-    fn folder_bg_refresh_is_placed_at_top_like_classic_explorer() {
+    fn folder_bg_refresh_and_paste_are_placed_at_top_like_classic_explorer() {
+        use windows::Win32::UI::WindowsAndMessaging::{GetMenuState, MF_BYPOSITION, MF_GRAYED};
         unsafe {
             let menu = CreatePopupMenu().unwrap();
             let existing = crate::w("Properties");
@@ -508,12 +510,50 @@ mod tests {
             );
             super::super::menu_util::insert_folder_bg_extras(
                 menu,
-                &[(crate::MENU_REFRESH, "Refresh"), (crate::MENU_BG_FULL, "Full")],
+                &[
+                    (crate::MENU_REFRESH, "Refresh"),
+                    (crate::MENU_BG_PASTE, "Paste"),
+                    (crate::MENU_BG_PASTE_SHORTCUT, "Paste shortcut"),
+                    (crate::MENU_BG_FULL, "Full"),
+                ],
+                false,
+                true,
+                false,
             );
-            assert_eq!(GetMenuItemCount(Some(menu)), 5, "Refresh + sep + Properties + sep + Full");
+            // Refresh, Paste (enabled), Paste shortcut (greyed), sep, Properties, sep, Full
+            assert_eq!(GetMenuItemCount(Some(menu)), 7);
             assert_eq!(GetMenuItemID(menu, 0), crate::MENU_REFRESH);
-            assert_eq!(GetMenuItemID(menu, 4), crate::MENU_BG_FULL);
+            assert_eq!(GetMenuItemID(menu, 1), crate::MENU_BG_PASTE);
+            assert_eq!(GetMenuState(menu, 1, MF_BYPOSITION) & MF_GRAYED.0, 0, "Paste must be enabled when clipboard has files");
+            assert_eq!(GetMenuItemID(menu, 2), crate::MENU_BG_PASTE_SHORTCUT);
+            assert_ne!(GetMenuState(menu, 2, MF_BYPOSITION) & MF_GRAYED.0, 0, "Paste shortcut must be greyed when unavailable");
+            assert_eq!(GetMenuItemID(menu, 6), crate::MENU_BG_FULL);
             DestroyMenu(menu).unwrap();
+
+            // When Shell already provides a native Paste verb, custom Paste rows are omitted while Refresh stays at top.
+            let menu2 = CreatePopupMenu().unwrap();
+            let _ = windows::Win32::UI::WindowsAndMessaging::AppendMenuW(
+                menu2,
+                windows::Win32::UI::WindowsAndMessaging::MF_STRING,
+                1,
+                PCWSTR(existing.as_ptr()),
+            );
+            super::super::menu_util::insert_folder_bg_extras(
+                menu2,
+                &[
+                    (crate::MENU_REFRESH, "Refresh"),
+                    (crate::MENU_BG_PASTE, "Paste"),
+                    (crate::MENU_BG_PASTE_SHORTCUT, "Paste shortcut"),
+                    (crate::MENU_BG_FULL, "Full"),
+                ],
+                true,
+                true,
+                true,
+            );
+            assert_eq!(GetMenuItemCount(Some(menu2)), 5, "Refresh + sep + Properties + sep + Full");
+            assert_eq!(GetMenuItemID(menu2, 0), crate::MENU_REFRESH);
+            assert_eq!(GetMenuItemID(menu2, 4), crate::MENU_BG_FULL);
+            DestroyMenu(menu2).unwrap();
         }
     }
 

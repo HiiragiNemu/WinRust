@@ -54,6 +54,11 @@ impl MenuTarget {
             Some("delete") if undoable => Some(MenuChoice::Delete),
             Some("rename") if undoable => Some(MenuChoice::Rename),
             Some("paste") if undoable => Some(MenuChoice::Paste),
+            // Route Cut/Copy onto the main STA thread via `sh::clip_set` so the menu worker's
+            // `OleUninitialize` can never wipe the clipboard when a clipboard manager blocks
+            // `OleFlushClipboard`, and avoid a full-folder reload flash on Cut/Copy.
+            Some("cut") if !self.is_portable() && matches!(self, Self::Selection(_)) => Some(MenuChoice::Custom(crate::MENU_CUT)),
+            Some("copy") if !self.is_portable() && matches!(self, Self::Selection(_)) => Some(MenuChoice::Custom(crate::MENU_COPY)),
             _ => None,
         }
     }
@@ -265,9 +270,12 @@ pub(super) fn show_target(h: *mut c_void, target: MenuTarget, extra: &[(u32, &st
             // Release the main UI thread immediately while InvokeCommand runs off-thread.
             signal(Ok(MenuChoice::Shell { mutates }));
             let _ = invoke_shell_verb_offset(cm, HWND(main_raw as *mut c_void), offset, pt, CMIC_MASK_NOASYNC, target.invoke_dir());
-            // Preserve any clipboard data (e.g. Copy / Cut / Copy as path) before OleUninitialize.
-            let _ = OleFlushClipboard();
-            let _ = PostMessageW(Some(HWND(main_raw as *mut c_void)), crate::WM_APP, WPARAM(0), LPARAM(0));
+            // Preserve any clipboard data (e.g. Copy as path or extension verbs) before OleUninitialize,
+            // retrying if a clipboard manager temporarily holds the clipboard open.
+            let _ = super::clip::when_free(|| OleFlushClipboard());
+            if mutates {
+                let _ = PostMessageW(Some(HWND(main_raw as *mut c_void)), crate::WM_APP, WPARAM(0), LPARAM(0));
+            }
             drop(popup);
         });
 
@@ -368,6 +376,19 @@ mod menu_hang_tests {
         assert!(two.intercept_verb(Some("empty"), false, true).is_none());
         let folder = MenuTarget::FolderBg(PathBuf::from(crate::BIN));
         assert!(folder.intercept_verb(Some("empty"), true, true).is_none());
+    }
+
+    #[test]
+    fn cut_and_copy_verbs_are_intercepted_for_local_selections_only() {
+        let sel = MenuTarget::Selection(vec![PathBuf::from(r"C:\work\clip.mp4")]);
+        assert!(matches!(sel.intercept_verb(Some("cut"), true, true), Some(MenuChoice::Custom(id)) if id == crate::MENU_CUT));
+        assert!(matches!(sel.intercept_verb(Some("copy"), true, true), Some(MenuChoice::Custom(id)) if id == crate::MENU_COPY));
+        let portable = MenuTarget::Selection(vec![PathBuf::from(crate::sh::PORTABLE).join("Phone").join("a.jpg")]);
+        assert!(portable.intercept_verb(Some("cut"), true, true).is_none());
+        assert!(portable.intercept_verb(Some("copy"), true, true).is_none());
+        let bg = MenuTarget::FolderBg(PathBuf::from(r"C:\work"));
+        assert!(bg.intercept_verb(Some("cut"), true, true).is_none());
+        assert!(bg.intercept_verb(Some("copy"), true, true).is_none());
     }
 
     #[test]
