@@ -22,8 +22,8 @@ mod type_name;
 
 use super::*;
 pub(super) use group::{
-    bucket, bucket_refresh, group_titles, insert_headers, number_types, sort_and_regroup, toggle_collapse,
-    toggle_icon_group,
+    bucket, bucket_refresh, group_titles, insert_headers, number_types, select_details_group,
+    select_icon_group, sort_and_regroup, toggle_collapse, toggle_icon_group,
 };
 #[cfg(test)]
 pub(super) use group::{bucket_of_day, BCTX, BucketCtx};
