@@ -291,6 +291,7 @@ pub unsafe fn scroll_thumb_rename(edit: HWND, wheel_delta: i16) -> bool {
 
 /// Aligns and styles the native SysListView32 rename EDIT control to match list_draw's custom row layout.
 pub unsafe fn begin_rename(list: HWND, edit: HWND, item: usize, is_dir: bool, name: &str) {
+    invalidate_expanded_label(list);
     let (drives, thumbs) = ST.with(|c| c.try_borrow().map_or((false, true), |s| (this_pc(&s.dir) && !searching(), s.thumbs)));
     // The list fills the box from display_label (which may hide the extension) after LVN_BEGINLABELEDIT returns:
     // in every view, including Details, replace that text with the real name and select only its stem.
