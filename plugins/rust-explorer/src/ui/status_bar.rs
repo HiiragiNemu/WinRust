@@ -51,7 +51,7 @@ pub(crate) unsafe fn status_init(parent: HWND) {
     let sw = CreateWindowExW(0, w("RxStatus").as_ptr(), ptr::null(), WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 0, 0, parent, 0 as _, inst, ptr::null());
     STATUS_WND.set(sw as isize);
     if sw.is_null() { return; }
-    let style = WS_CHILD | ES_AUTOHSCROLL as u32 | if search_bar_bottom() { WS_VISIBLE } else { 0 };
+    let style = WS_CHILD | (ES_AUTOHSCROLL | ES_NOHIDESEL) as u32 | if search_bar_bottom() { WS_VISIBLE } else { 0 };
     let se = CreateWindowExW(0, w("EDIT").as_ptr(), ptr::null(), style, 0, 0, 0, 0, sw, 0 as _, inst, ptr::null());
     STATUS_EDIT.set(se as isize);
     if !se.is_null() {
@@ -163,7 +163,7 @@ unsafe extern "system" fn search_edit_proc(h: HWND, m: u32, wp: WPARAM, lp: LPAR
         let sw = GetParent(h);
         if !sw.is_null() { InvalidateRect(sw, ptr::null(), 0); }
     } else if m == WM_KILLFOCUS {
-        KEEP_STATUS_FOCUS.set(wp == 0);
+        KEEP_STATUS_FOCUS.set(crate::edits::is_external_focus_target(h, wp as HWND));
         let sw = GetParent(h);
         if !sw.is_null() { InvalidateRect(sw, ptr::null(), 0); }
     } else if matches!(wp, 13 | 27) && matches!(m, WM_KEYDOWN | WM_CHAR) {
