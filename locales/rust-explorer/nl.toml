@@ -520,3 +520,7 @@
 "rust_explorer.of_files_2" = "{} van {} bestanden"
 "rust_explorer.parent_folders" = "Bovenliggende mappen"
 "rust_explorer.verifying_the_copy_before_removing_the_o" = "Kopie verifiëren voordat het origineel wordt verwijderd"
+"rust_explorer.size_column_to_fit" = "Kolombreedte aanpassen"
+"rust_explorer.size_all_columns_to_fit" = "Alle kolommen aanpassen"
+"rust_explorer.fit_columns_to_window" = "Kolommen aan venster aanpassen"
+"rust_explorer.reset_column_order" = "Kolomvolgorde herstellen"

@@ -563,3 +563,7 @@
 "rust_explorer.media_mono" = "Mono"
 "rust_explorer.media_stereo" = "Stereo"
 "rust_explorer.media_channels" = "{} ch"
+"rust_explorer.size_column_to_fit" = "Size Column to Fit"
+"rust_explorer.size_all_columns_to_fit" = "Size All Columns to Fit"
+"rust_explorer.fit_columns_to_window" = "Fit Columns to Window"
+"rust_explorer.reset_column_order" = "Reset column order"

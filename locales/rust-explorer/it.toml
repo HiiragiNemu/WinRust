@@ -522,3 +522,7 @@
 "rust_explorer.verifying_the_copy_before_removing_the_o" = "Verifica della copia prima di rimuovere l'originale"
 
 "rust_explorer.folder_name_only_in_title" = "Solo il nome della cartella nella barra del titolo"
+"rust_explorer.size_column_to_fit" = "Adatta colonna al contenuto"
+"rust_explorer.size_all_columns_to_fit" = "Adatta tutte le colonne"
+"rust_explorer.fit_columns_to_window" = "Adatta colonne alla finestra"
+"rust_explorer.reset_column_order" = "Ripristina ordine colonne"

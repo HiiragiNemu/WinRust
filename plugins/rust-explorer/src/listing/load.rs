@@ -179,6 +179,7 @@ pub(super) fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTim
         st.grouped_icons = grouped_icons;
         st.list = if grouped_icons { st.glist } else { st.main_list };
         if !NAV.load(Relaxed) { st.hist.visit(dir.clone()); }
+        if !desk() { extra_cols::update_auto_flags(&st.dir, &st.rows, &st.hidden); }
         (st.list, st.main_list, st.glist, st.tab, st.edit, st.active, st.rows.len())
     });
     ui::reset_hover();

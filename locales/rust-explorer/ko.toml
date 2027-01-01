@@ -563,3 +563,7 @@
 "rust_explorer.media_mono" = "모노"
 "rust_explorer.media_stereo" = "스테레오"
 "rust_explorer.media_channels" = "{}채널"
+"rust_explorer.size_column_to_fit" = "열 크기 자동 맞춤"
+"rust_explorer.size_all_columns_to_fit" = "모든 열 크기 자동 맞춤"
+"rust_explorer.fit_columns_to_window" = "창 너비에 열 맞추기"
+"rust_explorer.reset_column_order" = "열 순서 초기화"

@@ -5,9 +5,9 @@ use winrust_common::backbuf::BackBuffer;
 
 const MK_LBUTTON: usize = 0x0001;
 
-/// A divider being dragged: its column, how far from the divider it was taken, the widths at the start.
+/// A divider being dragged: its logical column, its visual left edge in header coords, grip offset, start widths, visual order.
 #[derive(Clone)]
-struct Drag { k: usize, grip: i32, from: Vec<i32> }
+struct Drag { k: usize, left_x: i32, grip: i32, from: Vec<i32>, order: Vec<usize> }
 
 thread_local! {
     static DRAG: RefCell<Option<Drag>> = const { RefCell::new(None) };
@@ -15,48 +15,82 @@ thread_local! {
 }
 
 /// Width of the dragged column with the pointer at `x`: the divider stays as far from the pointer as it was taken.
-fn target(d: &Drag, x: i32) -> i32 { x - d.grip - d.from[..d.k].iter().sum::<i32>() }
+fn target(d: &Drag, x: i32) -> i32 { x - d.grip - d.left_x }
 
-/// Applies a divider drag on the list: from the widths `from` it began with, column `k` goes to `target` px within the
-/// limits (see `resized_dyn`). Dragging back gives the columns pushed together their room again.
-unsafe fn resize_column(list: HWND, from: &[i32], k: usize, target: i32) {
-    let fit = fitted::on();
+/// Computes resulting column widths and whether to activate temporary horizontal-scroll expansion.
+/// Widening any column past the slack of its visual right neighbors expands cleanly without crushing
+/// readable columns (`Date modified`, `Type`, `Size`) or blocking the drag; narrowing stays within the viewport.
+fn drag_resize_plan(
+    from: &[i32],
+    order: &[usize],
+    content_mins: &[i32],
+    drag_mins: &[i32],
+    k: usize,
+    target: i32,
+    already_fitted: bool,
+) -> (Vec<i32>, bool) {
     let ncols = from.len();
-    let max_k = if fit { ncols.saturating_sub(1) } else { ncols.saturating_sub(2) };
-    if k > max_k || !columns_resizable(list) { return; }
-    let min = COL_MIN_DYN.with_borrow(|c| c.clone());
-    if min.len() + 1 != ncols { return; }
-    let mut mins = Vec::with_capacity(ncols);
-    mins.push(sc(200));
-    mins.extend_from_slice(&min);
-    let mut cr: RECT = std::mem::zeroed();
-    GetClientRect(list, &mut cr);
-    let next = if fit {
-        fitted::resized_dyn(from, &mins, k, target, columns_right(cr.right))
+    if k >= ncols || order.len() != ncols || drag_mins.len() != ncols {
+        return (from.to_vec(), false);
+    }
+    let vis_pos = order.iter().position(|&s| s == k).unwrap_or(k);
+    let rightmost = vis_pos + 1 == ncols;
+    let right_slack: i32 = order[vis_pos + 1..]
+        .iter()
+        .map(|&s| {
+            let floor = content_mins.get(s).copied().unwrap_or(drag_mins[s]).max(drag_mins[s]);
+            (from[s] - floor).max(0)
+        })
+        .sum();
+    let needs_expand = already_fitted || rightmost || (target > from[k] && target - from[k] > right_slack);
+    if needs_expand {
+        let mut next = from.to_vec();
+        next[k] = target.max(drag_mins[k]);
+        (next, !already_fitted)
     } else {
-        let from = grown_dyn(from, &min);
-        resized_dyn(&from, &mins, k, target).unwrap_or(from)
-    };
-    if fit && k == 0 { fitted::dragged(next[0]); }
+        let vis_from: Vec<i32> = order.iter().map(|&s| from[s]).collect();
+        let vis_mins: Vec<i32> = order.iter().map(|&s| drag_mins[s]).collect();
+        let vis_next = resized_dyn(&vis_from, &vis_mins, vis_pos, target).unwrap_or(vis_from);
+        let mut out = from.to_vec();
+        for (&sub, w) in order.iter().zip(vis_next) { out[sub] = w; }
+        (out, false)
+    }
+}
+
+/// Applies a divider drag on the list in visual column order: any column can be narrowed down to 36 DIP (60 DIP for Name),
+/// and widening past available viewport slack expands freely with horizontal scrolling without crushing sibling columns.
+unsafe fn resize_column(list: HWND, d: &Drag, target: i32) {
+    let ncols = d.from.len();
+    if d.k >= ncols || !columns_resizable(list) { return; }
+    let drag_mins: Vec<i32> = (0..ncols).map(|s| if s == 0 { sc(60) } else { sc(36) }).collect();
+    let mut content_mins = Vec::with_capacity(ncols);
+    content_mins.push(sc(200));
+    COL_MIN_DYN.with_borrow(|c| content_mins.extend_from_slice(c));
+    content_mins.resize(ncols, sc(36));
+    let (next, activate_temp) = drag_resize_plan(&d.from, &d.order, &content_mins, &drag_mins, d.k, target, fitted::active());
+    if activate_temp {
+        fitted::expand_temporarily();
+        if d.k != 0 { fitted::dragged(next[0]); }
+    }
+    if fitted::active() && d.k == 0 { fitted::dragged(next[0]); }
+    if d.k > 0 { USER_DRAGGED_COLS.set(true); }
     if next.len() >= 5 { COL_W.set([next[1], next[2], next[3], next[4]]); }
     COL_W_DYN.set(next[1..].to_vec());
     let cur = widths_now_dyn(list);
-    let Some(left) = changed_from_dyn(&cur, &next, sc(60)) else { return };
-    // on a big screen most of the list is the names left of the divider, which stay as they are: drawing them again for
-    // each step took longer than a frame. Switching the redraw back on marks everything, so what was marked before is kept.
+    if next == cur { return; }
     let mut old: RECT = std::mem::zeroed();
     let waiting = GetUpdateRect(list, &mut old, 0) != 0;
     set_widths_dyn(list, &cur, &next);
     ValidateRect(list, ptr::null());
     if waiting { InvalidateRect(list, &old, 0); }
-    InvalidateRect(list, &rc(left, 0, cr.right, cr.bottom), 0);
+    InvalidateRect(list, ptr::null(), 0);
 }
 
 /// Moves the divider to the pointer and paints at once: the list first, which takes the longest, then the header, so that both
 /// halves of a divider reach the screen in the same frame.
 unsafe fn step(hdr: HWND, d: &Drag, x: i32) {
     let list = GetParent(hdr);
-    resize_column(list, &d.from, d.k, target(d, x));
+    resize_column(list, d, target(d, x));
     HELD.set(true); // the list has its header paint before its own rows
     RedrawWindow(list, ptr::null(), ptr::null_mut(), RDW_UPDATENOW | RDW_NOCHILDREN);
     HELD.set(false);
@@ -85,7 +119,7 @@ unsafe fn paint(h: HWND) -> bool {
     let dc = PICTURE.with(|p| p.get(wdc, cr.right, cr.bottom));
     if !dc.is_null() {
         fill_rect_solid(dc, &cr, pal().bg);
-        let old_f = SelectObject(dc, kept_font(13, 400, ui_face()) as HFONT as HGDIOBJ);
+        let old_f = SelectObject(dc, kept_font(text_size::dip(13), 400, ui_face()) as HFONT as HGDIOBJ);
         DefSubclassProc(h, WM_PRINTCLIENT, dc as usize, PRF_CLIENT as isize);
         SelectObject(dc, old_f);
         PICTURE.with(|p| p.show(wdc, &cr));
@@ -96,10 +130,8 @@ unsafe fn paint(h: HWND) -> bool {
 }
 
 /// The column dividers are dragged here, not by the header itself: the header's own drag draws a tracking line and
-/// sets the widths too, which ghosts on fast moves. The header's own hit test (HDM_HITTEST) says what is a divider,
-/// so no press on a divider, however close to it, falls through to the header; a drag moves the divider right of
-/// column `k` through `resize_column`; the right edge of the last column does not move, so the columns always fill
-/// the list, unless they are kept next to the names (`fitted.rs`).
+/// sets the widths too, which ghosts on fast moves. Double-clicking a divider auto-fits that column; right-clicking
+/// the header opens the Windows-style column & auto-fit menu.
 pub(crate) unsafe extern "system" fn hdr_sub(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
     match m {
         WM_PAINT if HELD.get() => {
@@ -132,12 +164,21 @@ pub(crate) unsafe extern "system" fn hdr_sub(h: HWND, m: u32, wp: WPARAM, lp: LP
                 let list = GetParent(h);
                 let k = ht.iItem;
                 let ncols = list_col_count(list) as i32;
-                let limit = if fitted::on() { ncols } else { ncols - 1 };
-                if m == WM_LBUTTONDOWN && (0..limit).contains(&k) && columns_resizable(list) {
-                    let (k, from, x) = (k as usize, widths_now_dyn(list), ht.pt.x);
-                    let grip = x - from[..=k].iter().sum::<i32>();
-                    DRAG.set(Some(Drag { k, grip, from }));
-                    SetCapture(h);
+                if (0..ncols).contains(&k) {
+                    if m == WM_LBUTTONDBLCLK {
+                        auto_fit_column(list, k as usize);
+                        return 0;
+                    }
+                    if m == WM_LBUTTONDOWN && columns_resizable(list) {
+                        let k = k as usize;
+                        let from = widths_now_dyn(list);
+                        let order = crate::extra_cols::column_order_array(list, from.len());
+                        let mut item_r: RECT = std::mem::zeroed();
+                        SendMessageW(h, HDM_GETITEMRECT, k, &mut item_r as *mut _ as isize);
+                        let grip = ht.pt.x - item_r.right;
+                        DRAG.set(Some(Drag { k, left_x: item_r.left, grip, from, order }));
+                        SetCapture(h);
+                    }
                 }
                 return 0; // a divider: the header itself must not start a drag
             }
@@ -173,9 +214,25 @@ mod tests {
     #[test]
     fn a_divider_keeps_its_distance_from_the_pointer() {
         let from = vec![400, 120, 80, 60, 90];
-        let d = Drag { k: 1, grip: -3, from };
+        let d = Drag { k: 1, left_x: 400, grip: -3, from, order: vec![0, 1, 2, 3, 4] };
         assert_eq!(target(&d, 517), 120, "taken 3 px left of the divider: nothing jumps on the press");
         assert_eq!(target(&d, 537), 140);
+    }
+
+    #[test]
+    fn widening_name_past_right_column_minimums_expands_freely_without_crushing_siblings() {
+        let from = [400, 140, 100, 90];
+        let order = [0, 1, 2, 3];
+        let content_mins = [200, 140, 100, 90];
+        let drag_mins = [60, 36, 36, 36];
+        // Dragging Name wider when Date/Type/Size are at content minimums expands Name cleanly via temp horizontal scroll.
+        let (next, expanded) = drag_resize_plan(&from, &order, &content_mins, &drag_mins, 0, 720, false);
+        assert!(expanded);
+        assert_eq!(next, vec![720, 140, 100, 90]);
+        // Narrowing Name gives space to Date modified inside the viewport without turning on horizontal scroll.
+        let (narrow, exp2) = drag_resize_plan(&from, &order, &content_mins, &drag_mins, 0, 340, false);
+        assert!(!exp2);
+        assert_eq!(narrow, vec![340, 200, 100, 90]);
     }
 
     #[test]

@@ -520,3 +520,7 @@
 "rust_explorer.of_files_2" = "{} dari {} file"
 "rust_explorer.parent_folders" = "Folder induk"
 "rust_explorer.verifying_the_copy_before_removing_the_o" = "Memverifikasi salinan sebelum menghapus aslinya"
+"rust_explorer.size_column_to_fit" = "Sesuaikan lebar kolom"
+"rust_explorer.size_all_columns_to_fit" = "Sesuaikan semua kolom"
+"rust_explorer.fit_columns_to_window" = "Sesuaikan kolom ke jendela"
+"rust_explorer.reset_column_order" = "Atur ulang urutan kolom"

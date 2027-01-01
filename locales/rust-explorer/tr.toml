@@ -564,3 +564,7 @@
 "rust_explorer.media_mono" = "Mono"
 "rust_explorer.media_stereo" = "Stereo"
 "rust_explorer.media_channels" = "{} kanal"
+"rust_explorer.size_column_to_fit" = "Sütunu içeriğe sığdır"
+"rust_explorer.size_all_columns_to_fit" = "Tüm sütunları içeriğe sığdır"
+"rust_explorer.fit_columns_to_window" = "Sütunları pencereye sığdır"
+"rust_explorer.reset_column_order" = "Sütun sırasını sıfırla"

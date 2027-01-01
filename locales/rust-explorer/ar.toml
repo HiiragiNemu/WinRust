@@ -564,3 +564,7 @@
 "rust_explorer.media_mono" = "أحادي"
 "rust_explorer.media_stereo" = "ستيريو"
 "rust_explorer.media_channels" = "{} قناة"
+"rust_explorer.size_column_to_fit" = "تغيير حجم العمود ليلائم"
+"rust_explorer.size_all_columns_to_fit" = "تغيير حجم كل الأعمدة لتلائم"
+"rust_explorer.fit_columns_to_window" = "ملاءمة الأعمدة لعرض النافذة"
+"rust_explorer.reset_column_order" = "إعادة تعيين ترتيب الأعمدة"

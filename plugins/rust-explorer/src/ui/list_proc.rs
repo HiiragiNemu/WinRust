@@ -283,11 +283,6 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
                 CDDS_ITEMPREPAINT => {
                     let (dc, r, i) = (nm.hdc, nm.rc, nm.dwItemSpec);
                     fill_rect_solid(dc, &r, pal().bg);
-                    let mut client = RECT::default();
-                    GetClientRect(h, &mut client);
-                    if r.right < client.right && r.right > r.left {
-                        fill(dc, rc(r.right - 1, r.top + sc(5), r.right, r.bottom - sc(5)), pal().line, 0);
-                    }
                     let mut buf = [0u16; 128];
                     let mut it: HDITEMW = std::mem::zeroed();
                     it.mask = HDI_TEXT;
@@ -297,7 +292,12 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
                     let drives = ST.with(|s| s.try_borrow().is_ok_and(|s| this_pc(&s.dir))) && !searching();
                     let cid = crate::extra_cols::id_at(i, drives);
                     let ncols = list_col_count(h);
-                    let is_last = i + 1 >= ncols;
+                    let vis = crate::extra_cols::column_order_array(h, ncols);
+                    let is_first = vis.first() == Some(&i);
+                    let is_last = vis.last() == Some(&i);
+                    if !is_last && r.right > r.left {
+                        fill(dc, rc(r.right - 1, r.top + sc(5), r.right, r.bottom - sc(5)), pal().line, 0);
+                    }
                     let right_align = crate::extra_cols::right_aligned(cid);
                     let sorted = !drives && SORT_COL.load(Relaxed) == cid;
                     let arrow = if !sorted { "" } else if SORT_ASC.load(Relaxed) { "  \u{2191}" } else { "  \u{2193}" };
@@ -306,7 +306,7 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
                     SetBkMode(dc, TRANSPARENT as i32);
                     let all = if i == 0 { checks::all_box(r) } else { None };
                     if let Some(b) = all { checks::draw(dc, b, checks::all_marked(h)); }
-                    let left = all.map_or(r.left + sc(if i == 0 { CARD_LEFT } else { CELL_LEFT }), |b| b.right + sc(8));
+                    let left = all.map_or(r.left + sc(if is_first { CARD_LEFT } else { CELL_LEFT }), |b| b.right + sc(8));
                     let pad_r = if is_last { size_inset() } else { sc(HEADER_RIGHT) };
                     text(dc, &format!("{}{arrow}", wstr(buf.as_ptr())), rc(left, r.top - sc(1), r.right - pad_r, r.bottom - sc(1)), if sorted { pal().text } else { pal().dim }, if right_align { DT_RIGHT } else { DT_LEFT });
                     SelectObject(dc, of);

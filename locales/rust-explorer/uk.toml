@@ -564,3 +564,7 @@
 "rust_explorer.media_mono" = "Моно"
 "rust_explorer.media_stereo" = "Стерео"
 "rust_explorer.media_channels" = "{} кан."
+"rust_explorer.size_column_to_fit" = "Підігнати ширину стовпця"
+"rust_explorer.size_all_columns_to_fit" = "Підігнати ширину всіх стовпців"
+"rust_explorer.fit_columns_to_window" = "Підігнати стовпці під вікно"
+"rust_explorer.reset_column_order" = "Скинути порядок стовпців"

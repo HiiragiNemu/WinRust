@@ -141,15 +141,17 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(list, &mut cr);
     thread_local! {
-        static LIST_METRICS: RefCell<(isize, Vec<i32>, Vec<usize>, isize, i32, i32)> = const { RefCell::new((0, Vec::new(), Vec::new(), 0, 0, 0)) };
+        static LIST_METRICS: RefCell<(isize, Vec<i32>, Vec<usize>, Vec<usize>, isize, i32, i32)> = const { RefCell::new((0, Vec::new(), Vec::new(), Vec::new(), 0, 0, 0)) };
     }
     let fetch_metrics = || {
         let cw = widths_now_dyn(list);
         let cols = crate::extra_cols::active_cols(drives);
+        let ncols = cw.len().min(cols.len());
+        let order = crate::extra_cols::column_order_array(list, ncols);
         let himl = SendMessageW(list, LVM_GETIMAGELIST, LVSIL_SMALL as usize, 0);
         let (mut iw, mut ih) = (0, 0);
         ImageList_GetIconSize(himl as _, &mut iw, &mut ih);
-        (list as isize, cw, cols, himl, iw, ih)
+        (list as isize, cw, cols, order, himl, iw, ih)
     };
     let get_metrics = || {
         let hit = LIST_METRICS.with_borrow(|m| (m.0 == list as isize && !m.1.is_empty()).then(|| m.clone()));
@@ -174,10 +176,10 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             clear_below_rows(list, dc, cr, n);
             // The Explorer list theme draws column lines in the body, but the rows painted above cover them. Draw the
             // dividers over the whole body so they pass over the rows too, aligned with the scrolled header separators.
-            let cw = get_metrics().1;
+            let (_, cw, _, order, _, _, _) = get_metrics();
             let mut x = -hscroll::scroll_pos_x(list);
-            for w in cw {
-                x += w;
+            for &sub in &order {
+                x += cw[sub];
                 if x > 1 && x < cr.right { fill(dc, rc(x - 1, top, x, cr.bottom), pal().line, 0); }
             }
             if n == 0 {
@@ -230,7 +232,7 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             let mut r = RECT { left: LVIR_BOUNDS as i32, ..std::mem::zeroed() };
             SendMessageW(list, LVM_GETITEMRECT, i, &mut r as *mut _ as isize);
             let right = fitted::rows_right(list, cr.right);
-            let (_, cw, cols, himl, iw, ih) = get_metrics();
+            let (_, cw, cols, order, himl, iw, ih) = get_metrics();
             let row_w = right.max(cw.iter().sum::<i32>());
             let base = listbg();
             let row_bg = zebra::stripe_bg(base, winrust_common::style::style().light(), zebra::on(), i, hdr);
@@ -259,17 +261,19 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             } else if bg != base { fill(dc, pill, bg, sc(10)); }
             if sel { fill(dc, rc(pill.left, pill.top + sc(8), pill.left + sc(3), pill.bottom - sc(8)), if focus { pal().accent } else { pal().dim }, sc(3)); }
             if checks::on() && !drives && (sel || hot) { checks::draw(dc, checks::row_box(r.left, pill), sel); }
-            // columns from the header widths cached in CDDS_PREPAINT (left of the row = minus the horizontal scroll)
-            let ncols = cw.len().min(cols.len());
+            // columns from the header widths + visual order cached in CDDS_PREPAINT (left of the row = minus the horizontal scroll)
+            let ncols = cw.len().min(cols.len()).min(order.len());
             if ncols == 0 { return CDRF_SKIPDEFAULT as isize; }
-            let mut x = Vec::with_capacity(ncols + 1);
+            let mut vx = Vec::with_capacity(ncols + 1);
             let mut cx = r.left;
-            x.push(cx);
-            for &w in &cw[..ncols] { cx += w; x.push(cx); }
+            vx.push(cx);
+            for &sub in &order[..ncols] { cx += cw[sub]; vx.push(cx); }
             let seen = |r: RECT| RectVisible(dc, &r) != 0; // a dragged divider repaints only what is right of it
-            let icon_seen = icon >= 0 && seen(rc(0, r.top, x[0] + icon_x() + iw, r.bottom));
-            if icon_seen && clip == clipcue::CUT { draw_dimmed(himl, icon, dc, x[0] + icon_x(), (pill.top + pill.bottom - ih) / 2, iw, ih); } // a cut file waits half-faded, like in Explorer
-            else if icon_seen { ImageList_Draw(himl as _, icon, dc, x[0] + icon_x(), (pill.top + pill.bottom - ih) / 2, ILD_TRANSPARENT); }
+            let name_pos = order[..ncols].iter().position(|&sub| sub == 0).unwrap_or(0);
+            let (nx0, nx1) = (vx[name_pos], vx[name_pos + 1]);
+            let icon_seen = icon >= 0 && seen(rc(nx0, r.top, (nx0 + icon_x() + iw).min(nx1), r.bottom));
+            if icon_seen && clip == clipcue::CUT { draw_dimmed(himl, icon, dc, nx0 + icon_x(), (pill.top + pill.bottom - ih) / 2, iw, ih); } // a cut file waits half-faded, like in Explorer
+            else if icon_seen { ImageList_Draw(himl as _, icon, dc, nx0 + icon_x(), (pill.top + pill.bottom - ih) / 2, ILD_TRANSPARENT); }
             let (f_name, f_det) = list_fonts();
             SetBkMode(dc, TRANSPARENT as i32);
             let of = SelectObject(dc, f_name as HFONT);
@@ -280,13 +284,13 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
                 fill(dc, frame, pal().line, sc(5));
                 fill(dc, rc(frame.left + 1, frame.top + 1, frame.right - 1, frame.bottom - 1), self::pill(), sc(4));
                 fill(dc, rc(frame.left + 1, frame.bottom - sc(2), frame.right - 1, frame.bottom), pal().accent, sc(2));
-            } else if seen(rc(x[0], r.top, x[1], r.bottom)) {
-                text(dc, &shown, rc(x[0] + icon_x() + iw + sc(12), pill.top, x[1] - sc(8), pill.bottom), clipcue::ink(pal().text, card, clip), DT_LEFT);
+            } else if seen(rc(nx0, r.top, nx1, r.bottom)) {
+                text(dc, &shown, rc(nx0 + icon_x() + iw + sc(12), pill.top, (nx1 - sc(8)).max(nx0), pill.bottom), clipcue::ink(pal().text, card, clip), DT_LEFT);
             }
             SelectObject(dc, f_det as HFONT);
             let dim = clipcue::ink(if sel { mix(pal().dim, pal().text, 0.45) } else { pal().dim }, card, clip);
             let cell_row = crate::extra_cols::CellRow { dir: &dir, row_idx: i, name: &name, is_dir, size, time, avail };
-            draw_detail_cells(dc, GetParent(list) as isize, drives, &cell_row, r, pill, card, dim, &cw, &cols, &x);
+            draw_detail_cells(dc, GetParent(list) as isize, drives, &cell_row, r, pill, card, dim, &cw, &cols, &order[..ncols], &vx);
             SelectObject(dc, of);
             CDRF_SKIPDEFAULT as isize
         }

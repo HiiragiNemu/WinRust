@@ -564,3 +564,7 @@
 "rust_explorer.media_mono" = "モノラル"
 "rust_explorer.media_stereo" = "ステレオ"
 "rust_explorer.media_channels" = "{} ch"
+"rust_explorer.size_column_to_fit" = "列のサイズを内容に合わせる"
+"rust_explorer.size_all_columns_to_fit" = "すべての列のサイズを内容に合わせる"
+"rust_explorer.fit_columns_to_window" = "ウィンドウ幅に合わせる"
+"rust_explorer.reset_column_order" = "列の順序をリセット"

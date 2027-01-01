@@ -62,6 +62,7 @@ pub(crate) const WM_PORTABLE_DEVICES: u32 = WM_APP + 60; // background portable 
 pub(crate) const WM_NAV_TREE: u32 = WM_APP + 61; // background nav-tree child scan -> UI: wp = Box<(u32, String, Vec<PathBuf>)>
 pub(crate) const WM_BIN_ICON: u32 = WM_APP + 62; // bin worker -> desktop: full/empty icon changed
 pub(crate) const WM_MEDIA_META: u32 = WM_APP + 63; // media_props workers -> UI: async media metadata ready for Details rows
+pub(crate) const WM_COL_ORDER: u32 = WM_APP + 64; // header drag-and-drop finished: persist visual column order
 
 /// Typed handle for a `WM_APP` message whose `WPARAM` carries an owned `Box<T>`.
 pub(crate) struct Msg<T> {
@@ -335,6 +336,7 @@ mod tests {
             ("WM_NAV_TREE", WM_NAV_TREE),
             ("WM_BIN_ICON", WM_BIN_ICON),
             ("WM_MEDIA_META", WM_MEDIA_META),
+            ("WM_COL_ORDER", WM_COL_ORDER),
         ];
         let mut seen = HashSet::new();
         for &(name, id) in ids {

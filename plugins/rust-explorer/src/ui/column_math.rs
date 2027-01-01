@@ -63,6 +63,7 @@ pub(crate) fn column_widths(avail: i32, want: [i32; 4], min: [i32; 4], min_name:
     [w[0], w[1], w[2], w[3], w[4]]
 }
 
+#[cfg(test)]
 pub(crate) fn changed_from_dyn(cur: &[i32], next: &[i32], cut: i32) -> Option<i32> {
     let k = cur.iter().zip(next.iter()).position(|(a, b)| a != b)?;
     Some(if k == 0 { (cur[0].min(next[0]) - cut).max(0) } else { cur[..k].iter().sum() })
@@ -104,6 +105,7 @@ pub(crate) fn resized(cur: [i32; 5], mins: [i32; 5], k: usize, target: i32) -> O
     Some([r[0], r[1], r[2], r[3], r[4]])
 }
 
+#[cfg(test)]
 pub(crate) fn grown_dyn(cur: &[i32], min: &[i32]) -> Vec<i32> {
     if cur.is_empty() || cur.len() != min.len() + 1 { return cur.to_vec(); }
     let total: i32 = cur.iter().sum();

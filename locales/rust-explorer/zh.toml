@@ -564,3 +564,7 @@
 "rust_explorer.media_mono" = "单声道"
 "rust_explorer.media_stereo" = "立体声"
 "rust_explorer.media_channels" = "{} 声道"
+"rust_explorer.size_column_to_fit" = "调整此列大小以适应内容"
+"rust_explorer.size_all_columns_to_fit" = "完全自适应全部列宽（允许横向滚动）"
+"rust_explorer.fit_columns_to_window" = "适应窗口宽度（无横向滚动条）"
+"rust_explorer.reset_column_order" = "重置列顺序"

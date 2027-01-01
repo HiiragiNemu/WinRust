@@ -14,6 +14,10 @@ static INIT: OnceLock<()> = OnceLock::new();
 
 thread_local! {
     static WIDTH: Cell<(i32, bool)> = const { Cell::new((0, false)) }; // of Name, and whether the user dragged it there
+    /// One-shot content-width expansion for the current folder only (set by "Size Column/All Columns to Fit"
+    /// or manually dragging a divider wider past available viewport slack). Automatically cleared when entering
+    /// another folder so default browsing always fits cleanly inside the window without a horizontal scrollbar.
+    static TEMP_FIT: Cell<bool> = const { Cell::new(false) };
 }
 
 fn dir() -> PathBuf { PathBuf::from(env::var_os("APPDATA").unwrap_or_default()).join("rust-explorer") }
@@ -30,21 +34,47 @@ fn set_in(dir: &Path, on: bool) {
     }
 }
 
-/// The option is on.
+/// The persistent View option is on.
 pub(crate) fn on() -> bool {
     INIT.get_or_init(|| ON.store(load_in(&dir()), Relaxed));
     ON.load(Relaxed)
 }
 
+/// True when either the persistent View option or temporary current-folder full-fit/manual expansion is active.
+pub(crate) fn active() -> bool { on() || TEMP_FIT.get() }
+
 /// `list` shows details with fitted columns: the other views take their own width from the Name column and keep it.
-pub(crate) unsafe fn of(list: HWND) -> bool { on() && custom_rows(list) }
+pub(crate) unsafe fn of(list: HWND) -> bool { active() && custom_rows(list) }
 
 pub(crate) fn toggle() {
     let next = !on();
     ON.store(next, Relaxed);
     set_in(&dir(), next);
+    if !next { TEMP_FIT.set(false); }
     let main = ST.with_borrow(|st| st.main_list);
     unsafe { if custom_rows(main) { measure_columns(main, false); } }
+}
+
+/// Temporarily enables full content-width / horizontal-scroll layout for the current folder only
+/// without persisting `fitted-columns` globally across future folders.
+pub(crate) fn expand_temporarily() {
+    TEMP_FIT.set(true);
+}
+
+/// Clears temporary per-folder full-fit expansion (called when navigating to a new folder).
+pub(crate) fn clear_temp() {
+    TEMP_FIT.set(false);
+    WIDTH.set((0, false));
+}
+
+/// Turns off both temporary and persistent fitted-column expansion, snapping columns back to fit the window.
+pub(crate) fn fit_to_window() {
+    TEMP_FIT.set(false);
+    WIDTH.set((0, false));
+    if on() {
+        ON.store(false, Relaxed);
+        set_in(&dir(), false);
+    }
 }
 
 pub(crate) fn label() -> &'static str {
@@ -100,6 +130,7 @@ pub(crate) unsafe fn rows_right(list: HWND, client_width: i32) -> i32 {
 }
 
 /// Dynamic N-column fitted drag resize: column `k` moves freely (allowing widths wider than the viewport for horizontal scroll).
+#[cfg(test)]
 pub(crate) fn resized_dyn(cur: &[i32], mins: &[i32], k: usize, target: i32, _avail: i32) -> Vec<i32> {
     let mut next = cur.to_vec();
     if next.is_empty() || mins.len() != next.len() || k >= next.len() { return next; }
@@ -108,7 +139,7 @@ pub(crate) fn resized_dyn(cur: &[i32], mins: &[i32], k: usize, target: i32, _ava
 }
 
 /// Column widths after a drag of the divider right of column `k` to `target` px, in a list with room for `avail`: the other columns
-/// keep their widths. Before that a minimum that grew is met, Name gives the room when there is none left.
+/// keep their widths.
 #[cfg(test)]
 pub(crate) fn resized(cur: [i32; 5], mins: [i32; 5], k: usize, target: i32, avail: i32) -> [i32; 5] {
     let r = resized_dyn(&cur, &mins, k, target, avail);
@@ -153,6 +184,17 @@ mod tests {
         assert_eq!(run(&[3, 6]), (100, vec![]), "too short to be wider than the least width");
         assert_eq!(run(&[20, 10, 30, 12]), (240, vec![20, 30]));
         assert_eq!(run(&[90, 100]), (300, vec![90]), "at the most width there is nothing left to find");
+    }
+
+    #[test]
+    fn temp_expansion_does_not_flip_persistent_setting_and_clears_on_folder_change() {
+        clear_temp();
+        let persisted_before = on();
+        expand_temporarily();
+        assert!(active());
+        assert_eq!(on(), persisted_before, "one-shot auto-fit must not overwrite persisted global toggle");
+        clear_temp();
+        assert_eq!(active(), persisted_before, "new folder reverts to fit-to-window default");
     }
 
     #[test]

@@ -162,6 +162,10 @@ pub(crate) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
                 let asc = if SORT_COL.load(Relaxed) == c { !SORT_ASC.load(Relaxed) } else { true };
                 sort_column(h, list, c, asc);
             }
+            code if code == HDN_ENDDRAG && !desk() => {
+                PostMessageW(h, wm::WM_COL_ORDER, 0, 0);
+                return 0;
+            }
             code if code == LVN_BEGINDRAG || (code == LVN_BEGINRDRAG && !desk()) => {
                 ui::finish_pending_shift(list);
                 let lv = &*(lp as *const NMLISTVIEW);

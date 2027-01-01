@@ -563,3 +563,7 @@
 "rust_explorer.media_mono" = "Mono"
 "rust_explorer.media_stereo" = "Stereo"
 "rust_explorer.media_channels" = "{} Kan."
+"rust_explorer.size_column_to_fit" = "Spaltenbreite an Inhalt anpassen"
+"rust_explorer.size_all_columns_to_fit" = "Alle Spalten an Inhalt anpassen"
+"rust_explorer.fit_columns_to_window" = "Spalten an Fensterbreite anpassen"
+"rust_explorer.reset_column_order" = "Spaltenreihenfolge zurücksetzen"
