@@ -135,10 +135,10 @@ pub(crate) unsafe fn widths_now_dyn(list: HWND) -> Vec<i32> {
 /// stay (a sort, or a reload of the same folder); without it they fit the content again (another folder, another
 /// style). Call after a load, a search, a sort, or a style / DPI change.
 pub unsafe fn measure_columns(list: HWND, keep: bool) {
-    measure_columns_mode(list, keep, false);
+    measure_columns_mode(list, keep, false, false);
 }
 
-unsafe fn measure_columns_mode(list: HWND, keep: bool, preserve_temp_fit: bool) {
+unsafe fn measure_columns_mode(list: HWND, keep: bool, preserve_temp_fit: bool, unclamped: bool) {
     if !keep && !preserve_temp_fit { fitted::clear_temp(); }
     let hdr = SendMessageW(list, LVM_GETHEADER, 0, 0) as HWND;
     if hdr.is_null() { return; }
@@ -176,11 +176,12 @@ unsafe fn measure_columns_mode(list: HWND, keep: bool, preserve_temp_fit: bool) 
     let cloud = !drives && ST.with_borrow(|st| crate::availability::any(st.rows.iter().map(|r| r.avail)));
     if (drives || !cloud) && let Some(ka) = idx_avail { min[ka] = 0; }
     let old = SelectObject(dc, f_reg as HGDIOBJ);
+    let max_side_w = sc(if unclamped { 600 } else { 280 });
     let mut fit = |k: usize, s: &str| {
         if k >= min.len() { return; }
         let is_last = k + 1 == vis_last_sub;
         let width = cell_width(dc, s, if is_last { size_inset() } else { sc(CELL_RIGHT) });
-        min[k] = min[k].max(width.min(sc(280)));
+        min[k] = min[k].max(width.min(max_side_w));
     };
     let mut with_bar = 0; // free space with the bar beside it: wanted, and the first thing to go in a narrow list
     let days = days_now(); // one "today" for every row measured
@@ -249,8 +250,9 @@ unsafe fn measure_columns_mode(list: HWND, keep: bool, preserve_temp_fit: bool) 
     fit_browser_columns(list);
 }
 
-/// Auto-fits a single column `sub` to its full measured content width (double-click divider or "Size Column to Fit"),
-/// enabling temporary horizontal scrolling so sibling columns are never squished.
+/// Auto-fits a single column `sub` to its full measured content width (double-click divider or "Size Column to Fit").
+/// Keeps all other columns untouched and activates temporary horizontal scrolling only when needed (never locking an
+/// unnecessary horizontal scrollbar when a non-Name column shrinks/fits within the window).
 pub(crate) unsafe fn auto_fit_column(list: HWND, sub: usize) {
     if list.is_null() || SendMessageW(list, LVM_GETVIEW, 0, 0) != LV_VIEW_DETAILS as isize { return; }
     let drives = ST.with_borrow(|st| this_pc(&st.dir)) && !searching();
@@ -258,9 +260,11 @@ pub(crate) unsafe fn auto_fit_column(list: HWND, sub: usize) {
     if sub >= active.len() { return; }
     let was_fitted = fitted::active();
     let cur_widths = widths_now_dyn(list);
-    fitted::expand_temporarily();
+    let mut cr: RECT = std::mem::zeroed();
+    GetClientRect(list, &mut cr);
     let dc = GetDC(list);
     if sub == 0 {
+        fitted::expand_temporarily();
         let old = SelectObject(dc, list_fonts().0 as HGDIOBJ);
         fitted::measure(list, dc, drives, false);
         SelectObject(dc, old);
@@ -268,9 +272,6 @@ pub(crate) unsafe fn auto_fit_column(list: HWND, sub: usize) {
         fit_browser_columns(list);
         InvalidateRect(list, ptr::null(), 0);
         return;
-    }
-    if !was_fitted && let Some(&name_w) = cur_widths.first() {
-        fitted::dragged(name_w);
     }
     let cid = active[sub];
     let hdr = SendMessageW(list, LVM_GETHEADER, 0, 0) as HWND;
@@ -312,11 +313,18 @@ pub(crate) unsafe fn auto_fit_column(list: HWND, sub: usize) {
     }
     SelectObject(dc, old);
     ReleaseDC(list, dc);
+    let new_w = w_fit.min(sc(600));
     let mut want = COL_W_DYN.with_borrow(|c| c.clone());
     if sub - 1 < want.len() {
-        want[sub - 1] = w_fit.min(sc(600));
-        COL_W_DYN.set(want);
+        want[sub - 1] = new_w;
+        COL_W_DYN.set(want.clone());
         USER_DRAGGED_COLS.set(true);
+    }
+    let name_w = cur_widths.first().copied().unwrap_or(sc(200));
+    let new_total = name_w + want.iter().sum::<i32>();
+    if was_fitted || new_total > columns_right(cr.right) {
+        fitted::expand_temporarily();
+        if !was_fitted { fitted::dragged(name_w); }
     }
     fit_browser_columns(list);
     InvalidateRect(list, ptr::null(), 0);
@@ -327,7 +335,7 @@ pub(crate) unsafe fn auto_fit_column(list: HWND, sub: usize) {
 pub(crate) unsafe fn auto_fit_all_columns(list: HWND) {
     if list.is_null() { return; }
     fitted::expand_temporarily();
-    measure_columns_mode(list, false, true);
+    measure_columns_mode(list, false, true, true);
     InvalidateRect(list, ptr::null(), 0);
 }
 
@@ -336,7 +344,7 @@ pub(crate) unsafe fn auto_fit_all_columns(list: HWND) {
 pub(crate) unsafe fn fit_all_to_window(list: HWND) {
     if list.is_null() { return; }
     fitted::fit_to_window();
-    measure_columns_mode(list, false, false);
+    measure_columns_mode(list, false, false, false);
     InvalidateRect(list, ptr::null(), 0);
 }
 

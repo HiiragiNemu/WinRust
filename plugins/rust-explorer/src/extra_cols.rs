@@ -589,8 +589,17 @@ pub(crate) unsafe fn show_header_menu(hdr: HWND, screen_pt: POINT) {
     let fitted_active = ui::fitted::active();
     let picked = unsafe {
         let m = CreatePopupMenu();
-        if clicked_sub.is_some() {
-            menu::item(m, ID_FIT_ONE, "\u{E9A6}", tr!("rust_explorer.size_column_to_fit"), false);
+        if let Some(sub) = clicked_sub && let Some(&cid) = active.get(sub) {
+            let col_name = if drives {
+                match cid {
+                    COL_MODIFIED => ui::free_label(),
+                    COL_SIZE => tr!("rust_explorer.capacity"),
+                    _ => title(cid),
+                }
+            } else {
+                title(cid)
+            };
+            menu::item(m, ID_FIT_ONE, "\u{E9A6}", &format!("{} ({col_name})", tr!("rust_explorer.size_column_to_fit")), false);
         }
         menu::item(m, ID_FIT_ALL, "\u{E90C}", tr!("rust_explorer.size_all_columns_to_fit"), false);
         if fitted_active {
