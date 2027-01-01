@@ -29,8 +29,8 @@ pub(crate) unsafe fn invalidate_expanded_if_needed(list: HWND) {
 }
 
 /// Paints a single `LV_VIEW_ICON` thumbnail card inside `thumb_card_rect(bounds)`, leaving real empty
-/// `grid_gap_x` gutters between adjacent cards for effortless marquee drag-selection. Returns `Some(CDRF_SKIPDEFAULT)`
-/// when handled, or `None` to fall back to native painting (e.g. Small Icons, List view, or desktop).
+/// `grid_gap_x` gutters between adjacent cards for effortless marquee drag-selection. Pre-wraps text into
+/// explicit `\n`-separated lines so line 2 can never be hidden by `DT_EDITCONTROL` or 1-line native bounds.
 pub(crate) unsafe fn draw_thumb_item(list: HWND, cd: &NMLVCUSTOMDRAW, grouped: bool) -> Option<LRESULT> {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus;
     if desk() || drive_tiles::on(list) { return None; }
@@ -51,11 +51,7 @@ pub(crate) unsafe fn draw_thumb_item(list: HWND, cd: &NMLVCUSTOMDRAW, grouped: b
             if matches!(r.thumb, -2 | -1) { crate::handlers::look_soon(list, i); }
         }
         let target_himl = if grouped { *ghiml } else { *himl };
-        let img = if !no_thumbs && r.thumb >= 0 {
-            Some(r.thumb)
-        } else {
-            None
-        };
+        let img = if !no_thumbs && r.thumb >= 0 { Some(r.thumb) } else { None };
         let fallback = img.is_none().then(|| (r.icon, r.dir, (r.icon < 0).then(|| (dir.clone(), r.name.clone(), r.dir))));
         let full = display_label(&r.name, false, full_paths, r.dir);
         if labels.len() != n { labels.resize(n, String::new()); }
@@ -89,11 +85,43 @@ pub(crate) unsafe fn draw_thumb_item(list: HWND, cd: &NMLVCUSTOMDRAW, grouped: b
     {
         return None;
     }
+    if !non_empty_rect(bounds) { return Some(CDRF_SKIPDEFAULT as isize); }
     let has_label_rc = SendMessageW(list, LVM_GETITEMRECT, i, &mut label_rc as *mut _ as isize) != 0;
-    let base = listbg();
-    fill_rect_solid(dc, &bounds, base);
+    let top = if has_label_rc && label_rc.bottom > label_rc.top { label_rc.top } else { icon_rc.bottom + sc(3) };
 
-    let card = thumb_card_rect(bounds);
+    let base_card = thumb_card_rect(bounds);
+    let pad_x = thumb_label_pad_x();
+    let text_left = base_card.left + pad_x;
+    let text_right = (base_card.right - pad_x).max(text_left + 1);
+    let text_w = (text_right - text_left).max(1);
+
+    let mut text_h = 0i32;
+    let saved_m = SaveDC(dc);
+    if saved_m != 0 {
+        SelectObject(dc, SendMessageW(list, WM_GETFONT, 0, 0) as HGDIOBJ);
+        if short_label.is_empty() && !full.is_empty() {
+            let (fitted, _, _) = wrap_thumb_text(dc, &full, text_w, Some(2));
+            short_label = fitted.clone();
+            let _ = ST.with(|c| c.try_borrow_mut().map(|mut st| {
+                if let Some(slot) = st.labels.get_mut(i) { *slot = fitted; }
+            }));
+        }
+        if !short_label.is_empty() {
+            let mut mr = rc(0, 0, text_w, 0);
+            let sw = w(&short_label);
+            DrawTextW(dc, sw.as_ptr(), -1, &mut mr, DT_CALCRECT | DT_NOPREFIX | DT_CENTER);
+            text_h = mr.bottom - mr.top;
+        }
+        RestoreDC(dc, saved_m);
+    }
+
+    let need_bottom = if text_h > 0 { top + text_h + sc(4) } else { bounds.bottom };
+    let card_bottom = bounds.bottom.max(need_bottom);
+    let clear_rc = rc(bounds.left, bounds.top, bounds.right, card_bottom);
+    let base = listbg();
+    fill_rect_solid(dc, &clear_rc, base);
+
+    let card = rc(base_card.left, base_card.top, base_card.right, card_bottom);
     let state = SendMessageW(list, LVM_GETITEMSTATE, i, (LVIS_SELECTED | LVIS_DROPHILITED) as isize) as u32;
     let sel = state & (LVIS_SELECTED | LVIS_DROPHILITED) != 0;
     let hot = ROWHOT.get() == i as isize;
@@ -114,31 +142,17 @@ pub(crate) unsafe fn draw_thumb_item(list: HWND, cd: &NMLVCUSTOMDRAW, grouped: b
         }
     }
 
-    if EDIT_ROW.get() != i as isize && !full.is_empty() {
-        let pad_x = sc(4);
-        let top = if has_label_rc { label_rc.top } else { icon_rc.bottom + sc(3) };
-        let text_left = card.left + pad_x;
-        let text_right = (card.right - pad_x).max(text_left + 1);
+    if EDIT_ROW.get() != i as isize && !short_label.is_empty() {
         let saved = SaveDC(dc);
         if saved != 0 {
             SelectObject(dc, SendMessageW(list, WM_GETFONT, 0, 0) as HGDIOBJ);
-            let mut tm: TEXTMETRICW = std::mem::zeroed();
-            GetTextMetricsW(dc, &mut tm);
-            let line_h = (tm.tmHeight + tm.tmExternalLeading).max(1);
-            if short_label.is_empty() {
-                let (fitted, _) = fit_label_edit(dc, &full, text_right - text_left, line_h);
-                short_label = fitted.clone();
-                let _ = ST.with(|c| c.try_borrow_mut().map(|mut st| {
-                    if let Some(slot) = st.labels.get_mut(i) { *slot = fitted; }
-                }));
-            }
-            let max_h = line_h * 2 + sc(2);
-            let bottom = (top + max_h).min(card.bottom - sc(1)).max(top + line_h);
-            let mut tr = rc(text_left, top, text_right, bottom);
+            let mut tr = rc(text_left, top, text_right, top + text_h + sc(2));
             SetBkMode(dc, TRANSPARENT as i32);
             SetTextColor(dc, crate::clipcue::ink(pal().text, bg, clip_state));
             let short_w = w(&short_label);
-            DrawTextW(dc, short_w.as_ptr(), -1, &mut tr, DT_NOPREFIX | DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL);
+            // Text is pre-wrapped into explicit `\n` lines that fit `text_w`; avoid DT_EDITCONTROL so a tight
+            // bounding box can never hide the last line.
+            DrawTextW(dc, short_w.as_ptr(), -1, &mut tr, DT_NOPREFIX | DT_CENTER);
             RestoreDC(dc, saved);
         }
     }
@@ -165,36 +179,32 @@ pub(crate) struct ExpandedLabelPlan {
     pub(crate) clipped: bool,
 }
 
-/// Computes whether and how to extend a focused, selected thumbnail card when its full wrapped text height
-/// `needed_h` needs at least one more line than the card's native 2-line label box.
+/// Computes whether and how to extend a focused, selected thumbnail card when its wrapped full filename
+/// exceeds two lines (`line_count > 2`).
 pub(crate) fn expanded_label_plan(
     card: RECT,
     label_top: i32,
-    two_line_h: i32,
+    line_count: usize,
     needed_h: i32,
-    line_h: i32,
     pad_x: i32,
+    pad_bottom: i32,
     max_bottom: i32,
 ) -> Option<ExpandedLabelPlan> {
-    if !non_empty_rect(card) || needed_h <= 0 || line_h <= 0 {
+    if !non_empty_rect(card) || line_count <= 2 || needed_h <= 0 {
         return None;
     }
-    let threshold = (line_h / 2).max(4);
-    if needed_h <= two_line_h + threshold {
+    let desired_bottom = label_top + needed_h + pad_bottom;
+    if max_bottom <= label_top + 1 {
         return None;
     }
-    if max_bottom <= label_top + two_line_h {
-        return None;
-    }
-    let desired_bottom = label_top + needed_h + 6;
-    let expanded_bottom = desired_bottom.min(max_bottom).max(card.bottom);
+    let expanded_bottom = desired_bottom.min(max_bottom).max(card.bottom.min(max_bottom));
     let clipped = desired_bottom > max_bottom;
     let exp_card = rc(card.left, card.top, card.right, expanded_bottom);
     let patch_top = (label_top - 2).max(card.top);
     let patch = rc(card.left, patch_top, card.right, expanded_bottom);
     let text_left = card.left + pad_x;
     let text_right = (card.right - pad_x).max(text_left + 1);
-    let text = rc(text_left, label_top, text_right, (expanded_bottom - 3).max(label_top + 1));
+    let text = rc(text_left, label_top, text_right, (expanded_bottom - 2).max(label_top + 1));
     Some(ExpandedLabelPlan { card: exp_card, patch, text, clipped })
 }
 
@@ -206,8 +216,7 @@ pub(crate) unsafe fn draw_expanded_selected_label(list: HWND, dc: HDC, cr: RECT,
     if desk() || EDIT_ROW.get() >= 0 || drive_tiles::on(list) { return; }
     if SendMessageW(list, LVM_GETVIEW, 0, 0) as u32 != LV_VIEW_ICON { return; }
     let main = GetParent(list);
-    let focused = GetFocus() == list || crate::sh::menu_active_for(main as _);
-    if !focused { return; }
+    let focus = GetFocus() == list || crate::sh::menu_active_for(main as _);
     let item = SendMessageW(list, LVM_GETNEXTITEM, usize::MAX, (LVNI_FOCUSED | LVNI_SELECTED) as isize);
     let Ok(i) = usize::try_from(item) else { return };
     let info = ST.with(|c| c.try_borrow().ok().and_then(|st| {
@@ -233,38 +242,59 @@ pub(crate) unsafe fn draw_expanded_selected_label(list: HWND, dc: HDC, cr: RECT,
     {
         return;
     }
-    if !rects_intersect(bounds, cr) { return; }
-    let label_top = if SendMessageW(list, LVM_GETITEMRECT, i, &mut label_rc as *mut _ as isize) != 0 {
+    if !non_empty_rect(bounds) || !rects_intersect(bounds, cr) { return; }
+    let label_top = if SendMessageW(list, LVM_GETITEMRECT, i, &mut label_rc as *mut _ as isize) != 0 && label_rc.bottom > label_rc.top {
         label_rc.top
     } else {
         icon_rc.bottom + sc(3)
     };
     let card = thumb_card_rect(bounds);
-    let pad_x = sc(4);
+    let pad_x = thumb_label_pad_x();
     let text_w = (card.right - card.left - pad_x * 2).max(1);
 
-    let saved_measure = SaveDC(dc);
-    if saved_measure == 0 { return; }
-    SelectObject(dc, SendMessageW(list, WM_GETFONT, 0, 0) as HGDIOBJ);
-    let mut tm: TEXTMETRICW = std::mem::zeroed();
-    GetTextMetricsW(dc, &mut tm);
-    let line_h = (tm.tmHeight + tm.tmExternalLeading).max(1);
-    let full_w = w(&full);
-    let mut tr = rc(0, 0, text_w, 0);
-    DrawTextW(dc, full_w.as_ptr(), -1, &mut tr, DT_CALCRECT | DT_NOPREFIX | DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL);
-    let needed_h = tr.bottom - tr.top;
-    RestoreDC(dc, saved_measure);
+    let (wrapped, line_count, needed_h, line_h) = {
+        let saved_measure = SaveDC(dc);
+        if saved_measure == 0 { return; }
+        SelectObject(dc, SendMessageW(list, WM_GETFONT, 0, 0) as HGDIOBJ);
+        let mut tm: TEXTMETRICW = std::mem::zeroed();
+        GetTextMetricsW(dc, &mut tm);
+        let lh = (tm.tmHeight + tm.tmExternalLeading).max(1);
+        let (wrapped, count, _) = wrap_thumb_text(dc, &full, text_w, None);
+        let mut tr = rc(0, 0, text_w, 0);
+        let ww = w(&wrapped);
+        DrawTextW(dc, ww.as_ptr(), -1, &mut tr, DT_CALCRECT | DT_NOPREFIX | DT_CENTER);
+        let nh = tr.bottom - tr.top;
+        RestoreDC(dc, saved_measure);
+        (wrapped, count, nh, lh)
+    };
 
-    let two_line_h = line_h * 2;
     let mut max_bottom = cr.bottom - sc(2);
     if grouped && let Some(next_top) = next_heading_top_after(list, label_top) {
         max_bottom = max_bottom.min(next_top - sc(2));
     }
-    let Some(plan) = expanded_label_plan(card, label_top, two_line_h, needed_h, line_h, pad_x, max_bottom) else {
+    let Some(plan) = expanded_label_plan(card, label_top, line_count, needed_h, pad_x, sc(4), max_bottom) else {
         return;
     };
     LAST_EXPANDED.set(Some((list as isize, plan.card)));
     if !rects_intersect(plan.patch, clip) { return; }
+
+    let display_text = if plan.clipped {
+        // Reserve at least 2 lines whenever the viewport physically shows 2 lines (avoid dropping line 2 due
+        // to `sc(2)` bottom border padding turning `1.9` lines into `1` via integer truncation).
+        let raw_fit = (((plan.text.bottom - plan.text.top) + sc(2)) / line_h).max(1) as usize;
+        let max_fit_lines = if cr.bottom >= label_top + line_h * 2 - sc(2) { raw_fit.max(2) } else { raw_fit };
+        let saved_c = SaveDC(dc);
+        if saved_c != 0 {
+            SelectObject(dc, SendMessageW(list, WM_GETFONT, 0, 0) as HGDIOBJ);
+            let (clamped, _, _) = wrap_thumb_text(dc, &full, text_w, Some(max_fit_lines));
+            RestoreDC(dc, saved_c);
+            clamped
+        } else {
+            wrapped
+        }
+    } else {
+        wrapped
+    };
 
     let saved = SaveDC(dc);
     if saved == 0 { return; }
@@ -281,15 +311,14 @@ pub(crate) unsafe fn draw_expanded_selected_label(list: HWND, dc: HDC, cr: RECT,
     IntersectClipRect(dc, eff_clip.left, eff_clip.top, eff_clip.right, eff_clip.bottom);
     fill_rect_solid(dc, &plan.patch, listbg());
     let hot = ROWHOT.get() == i as isize;
-    let (bg, border) = thumb_card_colors(true, hot, true, clip_state == crate::clipcue::COPY);
+    let (bg, border) = thumb_card_colors(true, hot, focus, clip_state == crate::clipcue::COPY);
     paint_rounded_card(dc, plan.card, bg, border);
     SelectObject(dc, SendMessageW(list, WM_GETFONT, 0, 0) as HGDIOBJ);
     SetBkMode(dc, TRANSPARENT as i32);
     SetTextColor(dc, crate::clipcue::ink(pal().text, bg, clip_state));
     let mut text_rc = plan.text;
-    let mut flags = DT_NOPREFIX | DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL;
-    if plan.clipped { flags |= DT_END_ELLIPSIS; }
-    DrawTextW(dc, full_w.as_ptr(), -1, &mut text_rc, flags);
+    let dw = w(&display_text);
+    DrawTextW(dc, dw.as_ptr(), -1, &mut text_rc, DT_NOPREFIX | DT_CENTER);
     RestoreDC(dc, saved);
 }
 
@@ -299,27 +328,70 @@ mod tests {
 
     #[test]
     fn expanded_label_plan_skips_two_line_names_and_extends_long_names_without_six_line_cap() {
-        let card = rc(108, 20, 232, 210);
-        let label_top = 130;
-        let line_h = 36;
-        let two_line_h = 72;
-        // 1-line or 2-line name (like "2025-09-30 (11)") must NEVER trigger expanded overlay.
-        assert!(expanded_label_plan(card, label_top, two_line_h, 36, line_h, 4, 600).is_none());
-        assert!(expanded_label_plan(card, label_top, two_line_h, 72, line_h, 4, 600).is_none());
-        assert!(expanded_label_plan(card, label_top, two_line_h, 76, line_h, 4, 600).is_none());
-        // 8-line long filename (288 px) extends smoothly past ComCtl32's 6-line cap.
-        let plan = expanded_label_plan(card, label_top, two_line_h, 288, line_h, 4, 600).expect("must expand");
+        let card = rc(108, 20, 378, 265);
+        let label_top = 149;
+        // 1-line or 2-line name must NEVER trigger expanded overlay (already drawn in full by draw_thumb_item).
+        assert!(expanded_label_plan(card, label_top, 1, 57, 12, 12, 900).is_none());
+        assert!(expanded_label_plan(card, label_top, 2, 114, 12, 12, 900).is_none());
+        // 8-line long filename (456 px) extends smoothly past ComCtl32's 6-line cap.
+        let plan = expanded_label_plan(card, label_top, 8, 456, 12, 12, 900).expect("must expand");
         assert!(!plan.clipped);
         assert_eq!(plan.card.left, card.left);
         assert_eq!(plan.card.right, card.right);
         assert_eq!(plan.card.top, card.top);
-        assert_eq!(plan.card.bottom, label_top + 288 + 6);
+        assert_eq!(plan.card.bottom, label_top + 456 + 12);
         assert_eq!(plan.patch.top, label_top - 2, "thumbnail above label stays untouched");
-        // Clamped by viewport bottom or following group heading -> enables ellipsis cleanly.
-        let clamped = expanded_label_plan(card, label_top, two_line_h, 288, line_h, 4, 300).expect("clamped");
+        // Clamped by viewport bottom or following group heading -> marks clipped cleanly.
+        let clamped = expanded_label_plan(card, label_top, 8, 456, 12, 12, 420).expect("clamped");
         assert!(clamped.clipped);
-        assert_eq!(clamped.card.bottom, 300);
-        // No room past 2-line box -> defers cleanly.
-        assert!(expanded_label_plan(card, label_top, two_line_h, 288, line_h, 4, 195).is_none());
+        assert_eq!(clamped.card.bottom, 420);
+    }
+
+    #[test]
+    fn wrap_thumb_text_preserves_full_two_lines_at_300_dpi_without_dropping_line_two() {
+        let _spacing = compact::TESTING.lock().unwrap_or_else(|e| e.into_inner());
+        unsafe {
+            let prev_thumb = THUMB_PX.swap(thumb_px_for_scale(48, 3.0), Relaxed);
+            set_dpi(288); // 300% DPI (4K)
+            let dc = CreateCompatibleDC(ptr::null_mut());
+            let f = font(14, 400, ui_face()) as HFONT;
+            let old = SelectObject(dc, f as HGDIOBJ);
+            let max_w = thumb_text_w(); // 108 DIP - 8 DIP = 100 DIP = 300 px at 300% DPI
+            assert!(max_w >= 294, "300% DPI medium-icon text width must not be squeezed: {max_w}");
+
+            let (s_short, n_short, tr_short) = wrap_thumb_text(dc, "screenshots", max_w, Some(2));
+            assert_eq!((s_short.as_str(), n_short, tr_short), ("screenshots", 1, false));
+
+            let (s_user, n_user, tr_user) = wrap_thumb_text(dc, "UserImportant", max_w, Some(2));
+            assert!(!tr_user, "UserImportant must NEVER be truncated: got {s_user:?}");
+            assert_eq!(s_user, "UserImportant");
+            assert_eq!(n_user, 1, "UserImportant must fit on one line at 300% DPI medium icons: got {s_user:?}");
+
+            let (s_madoka, n_madoka, tr_madoka) = wrap_thumb_text(dc, "Puella Magi Madoka Magica", max_w, Some(2));
+            assert_eq!(n_madoka, 2, "unselected long folder must fill BOTH lines: got {s_madoka:?}");
+            assert!(tr_madoka && s_madoka.ends_with('…'));
+            let lines: Vec<&str> = s_madoka.lines().collect();
+            assert_eq!(lines.len(), 2);
+            assert!(lines[0].contains("Puella") && lines[1].len() >= 4, "both lines must carry full text: {lines:?}");
+
+            let (s_dash, n_dash, tr_dash) = wrap_thumb_text(dc, "MAGIA-backups", max_w, Some(2));
+            assert!(!tr_dash && n_dash == 2 && s_dash == "MAGIA-\nbackups", "expected clean dash break, got {s_dash:?}");
+
+            let (s_asset, n_asset, tr_asset) = wrap_thumb_text(dc, "asset_extra-master", max_w, Some(2));
+            assert!(!tr_asset && n_asset == 2 && s_asset == "asset_extra-\nmaster", "expected clean dash break, got {s_asset:?}");
+
+            let long = "[SweetSub&EnkanRec&VCB-Studio] Magia Record [02][Ma10p_1080p][x265_flac].mkv";
+            let (s_exp, n_exp, tr_exp) = wrap_thumb_text(dc, long, max_w, None);
+            assert!(!tr_exp && n_exp >= 3);
+            let flat_want: String = long.chars().filter(|c| !c.is_whitespace()).collect();
+            let flat_got: String = s_exp.chars().filter(|c| !c.is_whitespace()).collect();
+            assert_eq!(flat_got, flat_want, "expanded wrap must keep 100% of filename characters");
+
+            SelectObject(dc, old);
+            DeleteObject(f as HGDIOBJ);
+            DeleteDC(dc);
+            THUMB_PX.store(prev_thumb, Relaxed);
+            init_scale();
+        }
     }
 }

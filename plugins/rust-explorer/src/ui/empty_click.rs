@@ -21,6 +21,30 @@ thread_local!(static IN_GROUPED_MARGIN_PRESS: Cell<bool> = const { Cell::new(fal
 /// True while `grouped_margin_press` is forwarding `WM_LBUTTONDOWN` to the grouped icon list.
 pub(crate) fn in_grouped_margin_press() -> bool { IN_GROUPED_MARGIN_PRESS.get() }
 
+const NO_EMPTY_CLICK_UP: &str = "no-empty-click-up";
+const OPT_IN_EMPTY_CLICK_UP: &str = "empty-click-up";
+
+fn empty_click_up_dir() -> PathBuf {
+    crate::mixed_marker().parent().map_or_else(PathBuf::new, Path::to_path_buf)
+}
+
+/// Pure: off by default in custom-explorer so accidental double-clicks in thumbnail gaps or margins
+/// never jump to the parent folder. Opt in with `empty-click-up` (unless `no-empty-click-up` exists).
+pub(crate) fn empty_click_up_enabled_at(dir: &Path) -> bool {
+    dir.join(OPT_IN_EMPTY_CLICK_UP).exists() && !dir.join(NO_EMPTY_CLICK_UP).exists()
+}
+
+#[cfg(test)]
+thread_local! {
+    static EMPTY_CLICK_UP_TEST_OVERRIDE: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+pub(crate) fn empty_click_up_enabled() -> bool {
+    #[cfg(test)]
+    if let Some(v) = EMPTY_CLICK_UP_TEST_OVERRIDE.get() { return v; }
+    empty_click_up_enabled_at(&empty_click_up_dir())
+}
+
 /// Whether a non-drag empty-space click in a folder list may navigate up one folder level.
 pub(crate) fn should_empty_click_go_up(desktop: bool, touch: bool, on_item: bool, on_heading: bool) -> bool {
     !desktop && !touch && !on_item && !on_heading
@@ -56,6 +80,7 @@ fn record_empty_click(h: HWND, pt: POINT, single_click: bool) -> bool {
 /// folder, like QTTabBar (#139). The strip around a card still belongs to its item and does not count, nor does a finger,
 /// whose double taps land there by accident (#1292).
 pub(crate) unsafe fn empty_click(h: HWND, pt: POINT) {
+    if !empty_click_up_enabled() { return; }
     let near = |x: i32, y: i32| (x - pt.x).abs() <= GetSystemMetrics(SM_CXDOUBLECLK) / 2 && (y - pt.y).abs() <= GetSystemMetrics(SM_CYDOUBLECLK) / 2;
     if !MARQUEE.with_borrow(|m| m.as_ref().is_some_and(|m| near(m.start.x, m.start.y))) { return; }
     if should_empty_click_go_up(desk(), is_touch(), hit_item(h, pt), false) && record_empty_click(h, pt, crate::actions::single_click()) {
@@ -79,6 +104,7 @@ pub(crate) unsafe fn grouped_margin_press(list: HWND, wp: WPARAM, l: isize, pt: 
     let guard = Guard(IN_GROUPED_MARGIN_PRESS.replace(true));
     SendMessageW(list, WM_LBUTTONDOWN, wp | 1, l);
     drop(guard);
+    if !empty_click_up_enabled() { return; }
     if !ST.with(|c| c.try_borrow().is_ok_and(|st| st.grouped_icons && st.glist == list)) { return; }
     let mut end: POINT = std::mem::zeroed();
     if GetCursorPos(&mut end) == 0 { return; }
@@ -91,6 +117,19 @@ pub(crate) unsafe fn grouped_margin_press(list: HWND, wp: WPARAM, l: isize, pt: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_click_up_defaults_off_and_respects_opt_in_and_disable_markers() {
+        let dir = std::env::temp_dir().join(format!("wr_empty_click_up_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!empty_click_up_enabled_at(&dir), "must default off to prevent accidental navigation");
+        std::fs::write(dir.join(OPT_IN_EMPTY_CLICK_UP), "1").unwrap();
+        assert!(empty_click_up_enabled_at(&dir), "explicit opt-in marker enables empty-click-up");
+        std::fs::write(dir.join(NO_EMPTY_CLICK_UP), "1").unwrap();
+        assert!(!empty_click_up_enabled_at(&dir), "no-empty-click-up always overrides opt-in");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn empty_dblclick_navigates_up_only_for_mouse_on_folder_empty_space() {
@@ -131,6 +170,10 @@ mod tests {
             DefWindowProcW(h, m, wp, lp)
         }
         if crate::actions::single_click() { return; }
+        struct ResetOverride;
+        impl Drop for ResetOverride { fn drop(&mut self) { EMPTY_CLICK_UP_TEST_OVERRIDE.set(None); } }
+        EMPTY_CLICK_UP_TEST_OVERRIDE.set(Some(false));
+        let _reset = ResetOverride;
         unsafe {
             init_scale();
             let inst = GetModuleHandleW(ptr::null());
@@ -193,8 +236,13 @@ mod tests {
             SendMessageW(list, WM_LBUTTONDBLCLK, 1, item_lp as isize);
             pump();
             assert_eq!(NAV_UPS.get(), 0);
-            // Double-click on empty space below item: MUST post WM_NAV (4 = up)
+            // Double-click on empty space below item while disabled (default): must NOT navigate up
             let empty_lp = ((ir.bottom + 120) << 16) | 400;
+            SendMessageW(list, WM_LBUTTONDBLCLK, 1, empty_lp as isize);
+            pump();
+            assert_eq!(NAV_UPS.get(), 0, "empty-space double-click must not navigate up when disabled by default");
+            // Explicitly opted in: double-click on empty space below item posts WM_NAV (4 = up)
+            EMPTY_CLICK_UP_TEST_OVERRIDE.set(Some(true));
             SendMessageW(list, WM_LBUTTONDBLCLK, 1, empty_lp as isize);
             pump();
             assert_eq!(NAV_UPS.get(), 1);

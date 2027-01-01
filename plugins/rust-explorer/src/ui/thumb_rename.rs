@@ -26,8 +26,16 @@ pub fn row_height(list: HWND, on: bool) {
     }
 }
 
-/// Room per thumbnail across: the picture plus a bounded margin so high-DPI icon cells stay proportionate.
-pub(crate) fn thumb_cell_w() -> i32 { (thumb() + sc(18).min(48)).max(sc(72).min(152)) }
+/// Room per thumbnail across: scales proportionally with DPI (no raw physical-pixel cap that squeezes
+/// 200%/300% 4K monitors) and guarantees at least 108 DIP so Medium icons fit typical names (even in
+/// wider CJK UI fonts like Microsoft YaHei UI) cleanly on one line.
+pub(crate) fn thumb_cell_w() -> i32 { (thumb() + sc(28)).max(sc(108)) }
+
+/// Inner horizontal padding inside a thumbnail card on each side of its label.
+pub(crate) fn thumb_label_pad_x() -> i32 { sc(4) }
+
+/// Exact label wrap width inside a thumbnail card (`thumb_cell_w() - 2 * thumb_label_pad_x()`).
+pub(crate) fn thumb_text_w() -> i32 { (thumb_cell_w() - thumb_label_pad_x() * 2).max(sc(24)) }
 
 /// Thumbnail cells of the grouped icon view: thumb() px for the picture plus `GROUP_HEAD_PAD` blank pixels above it
 /// for the date heading, and room for two lines of the list's current font, at any DPI.
@@ -87,43 +95,108 @@ pub(crate) fn thumb_card_colors(sel: bool, hot: bool, focus: bool, copied: bool)
     (bg, border)
 }
 
-/// Label under a thumbnail: `name` wrapped to at most two lines of the list font, with a trailing ellipsis when it
-/// does not fit. Called for visible items only.
+/// Label under an unselected thumbnail: `name` wrapped to at most two explicit `\n`-separated lines fitting
+/// `thumb_text_w()`, with a trailing `…` only when more than two lines are needed. Explicit `\n` breaks ensure
+/// ComCtl32 always sizes `LVIR_BOUNDS` to the exact 2-line height even though `cx` includes the marquee gutter.
 pub(crate) unsafe fn thumb_label(list: HWND, name: &str) -> String {
-    let cx = thumb_cell_w();
     let dc = GetDC(list);
     let old = SelectObject(dc, SendMessageW(list, WM_GETFONT, 0, 0) as HGDIOBJ);
-    let mut tm: TEXTMETRICW = std::mem::zeroed();
-    GetTextMetricsW(dc, &mut tm);
-    let line_h = (tm.tmHeight + tm.tmExternalLeading).max(1);
-    let (label, _) = fit_label_edit(dc, name, (cx - sc(8)).max(sc(24)), line_h);
+    let (label, _, _) = wrap_thumb_text(dc, name, thumb_text_w(), Some(2));
     SelectObject(dc, old);
     ReleaseDC(list, dc);
     label
 }
 
-/// Wraps `s` to at most two lines using `DT_WORDBREAK | DT_EDITCONTROL` (matching ComCtl32's mid-word break rule
-/// for long unspaced tokens) with a trailing `…` when truncated.
-pub(crate) unsafe fn fit_label_edit(dc: HDC, s: &str, width: i32, line_h: i32) -> (String, bool) {
-    let width = width.max(1);
-    let lines_of = |text: &str| -> i32 {
-        let mut r = RECT { left: 0, top: 0, right: width, bottom: 0 };
-        DrawTextW(dc, w(text).as_ptr(), -1, &mut r, DT_CALCRECT | DT_WORDBREAK | DT_EDITCONTROL | DT_NOPREFIX);
-        ((r.bottom - r.top + line_h / 2) / line_h).max(1)
+/// Complete label for a selected thumbnail: `name` wrapped into explicit `\n`-separated lines fitting
+/// `thumb_text_w()` with NO truncation, so ComCtl32 sizes `LVIR_BOUNDS` accurately for 1–6 lines and
+/// `draw_expanded_selected_label` seamlessly extends beyond ComCtl32's 6-line cap.
+pub(crate) unsafe fn thumb_expanded_label(list: HWND, name: &str) -> String {
+    let dc = GetDC(list);
+    let old = SelectObject(dc, SendMessageW(list, WM_GETFONT, 0, 0) as HGDIOBJ);
+    let (label, _, _) = wrap_thumb_text(dc, name, thumb_text_w(), None);
+    SelectObject(dc, old);
+    ReleaseDC(list, dc);
+    label
+}
+
+/// Longest prefix of `chars` whose single-line pixel width fits within `max_w` (optional trailing `…`).
+unsafe fn fit_line_prefix(dc: HDC, chars: &[char], max_w: i32, ellipsis: bool) -> usize {
+    let fits = |k: usize| {
+        let mut t: String = chars[..k].iter().collect();
+        if ellipsis { t.push('…'); }
+        label_width(dc, &t) <= max_w
     };
-    let n = lines_of(s);
-    if n <= 2 { return (s.to_string(), n == 2); }
-    let chars: Vec<char> = s.chars().collect();
     let (mut lo, mut hi) = (0usize, chars.len());
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
-        let mut t: String = chars[..mid].iter().collect();
-        t.push('…');
-        if lines_of(&t) <= 2 { lo = mid; } else { hi = mid - 1; }
+        if fits(mid) { lo = mid; } else { hi = mid - 1; }
     }
-    let mut t: String = chars[..lo].iter().collect();
-    t.push('…');
-    (t, true)
+    lo
+}
+
+/// Wraps `s` into explicit `\n`-separated lines each fitting within `max_w`, preferring space boundaries when
+/// available and splitting long unspaced words cleanly at `max_w`. When `max_lines` is `Some(cap)` and text
+/// exceeds `cap` lines, the final line ends with `…`. Returns `(wrapped_text, line_count, truncated)`.
+pub(crate) unsafe fn wrap_thumb_text(dc: HDC, s: &str, max_w: i32, max_lines: Option<usize>) -> (String, usize, bool) {
+    let max_w = max_w.max(1);
+    if s.is_empty() { return (String::new(), 1, false); }
+    let chars: Vec<char> = s.chars().collect();
+    let mut lines: Vec<String> = Vec::new();
+    let mut pos = 0usize;
+    let mut truncated = false;
+    while pos < chars.len() {
+        let rem = &chars[pos..];
+        let rem_str: String = rem.iter().collect();
+        if label_width(dc, &rem_str) <= max_w {
+            lines.push(rem_str);
+            break;
+        }
+        let is_last = max_lines.is_some_and(|cap| lines.len() + 1 >= cap);
+        if is_last {
+            let k = fit_line_prefix(dc, rem, max_w, true);
+            let mut line: String = rem[..k].iter().collect();
+            let trimmed = line.trim_end().len();
+            line.truncate(trimmed);
+            line.push('…');
+            lines.push(line);
+            truncated = true;
+            break;
+        }
+        let k = fit_line_prefix(dc, rem, max_w, false).max(1);
+        if k >= rem.len() {
+            lines.push(rem_str);
+            break;
+        }
+        // Prefer breaking at whitespace, then after a natural delimiter (`-`, `_`, `.`, `&`, `+`, `/`,
+        // `)`, `]`), or before an opening `[`/`(`, so stems and tags stay intact instead of splitting mid-word.
+        let mut break_at = k;
+        let mut skip_space = 0usize;
+        if rem[k].is_whitespace() {
+            skip_space = 1;
+        } else if let Some(sp) = rem[..k].iter().rposition(|c| c.is_whitespace())
+            && sp > 0
+        {
+            break_at = sp;
+            skip_space = 1;
+        } else if let Some(sp) = rem[..k].iter().rposition(|c| matches!(c, '-' | '_' | '.' | '&' | '+' | '/' | ')' | ']'))
+            && sp + 1 >= k / 3
+            && sp + 1 < k
+        {
+            break_at = sp + 1;
+        } else if !matches!(rem[k], '[' | '(')
+            && let Some(sp) = rem[..k].iter().rposition(|c| matches!(c, '[' | '('))
+            && sp > 0
+            && sp >= k / 3
+        {
+            break_at = sp;
+        }
+        let line: String = rem[..break_at].iter().collect();
+        lines.push(line.trim_end().to_string());
+        pos += break_at + skip_space;
+        while pos < chars.len() && chars[pos].is_whitespace() { pos += 1; }
+    }
+    let count = lines.len().max(1);
+    (lines.join("\n"), count, truncated)
 }
 
 /// Width `s` takes on a single line.
