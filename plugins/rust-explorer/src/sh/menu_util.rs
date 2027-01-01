@@ -294,7 +294,7 @@ pub(super) unsafe fn insert_folder_bg_extras<T: AsRef<str>>(
 /// Adds custom WinRust entries to a Shell menu, either prepended at the top or appended at the bottom.
 pub(super) unsafe fn insert_extra_items<T: AsRef<str>>(menu: HMENU, extra: &[(u32, T)], at_bottom: bool) {
     if extra.is_empty() { return; }
-    let full_checked = crate::full_menu_marker().exists();
+    let full_checked = crate::full_menu_enabled();
     unsafe {
         if at_bottom {
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());

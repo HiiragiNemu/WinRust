@@ -54,6 +54,7 @@ pub(crate) fn system32() -> Option<PathBuf> {
 }
 
 /// Windows PowerShell in `dir`.
+#[allow(dead_code)]
 pub(crate) fn open_ps(h: HWND, dir: &Path) {
     let Some(sys) = system32() else { return };
     if let Err(e) = spawn_console(&sys.join(POWERSHELL), "", dir, SW_SHOWNORMAL) { warn(h, &e.to_string()); }
@@ -70,6 +71,7 @@ pub(crate) fn open_admin(h: HWND, dir: &Path, ps: bool) {
 
 pub(crate) fn cmd_admin_label() -> &'static str { tr!("rust_explorer.open_cmd_as_administrator") }
 
+#[allow(dead_code)]
 pub(crate) fn ps_label() -> &'static str { tr!("rust_explorer.open_powershell_here") }
 
 pub(crate) fn ps_admin_label() -> &'static str { tr!("rust_explorer.open_powershell_as_administrator") }

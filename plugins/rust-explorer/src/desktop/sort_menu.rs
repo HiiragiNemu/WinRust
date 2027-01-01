@@ -1,7 +1,7 @@
 //! Combined Sort & Group popup menu for the top-right toolbar button.
 use crate::*;
 
-const ID_COL_BASE: usize = 10; // + sort column id (0..=6)
+const ID_COL_BASE: usize = 10; // + sort column id (0..=9)
 const ID_ASC: usize = 30;
 const ID_DESC: usize = 31;
 const ID_FOLDERS_FIRST: usize = 32;
@@ -40,12 +40,20 @@ fn sort_by_label(col_title: &str) -> String {
 }
 
 /// Ordered list of sort-by entries for the bottom section of the Sort & Group menu.
-/// Keeps common fields (Name, Date modified, Type, Size, Date created, Length) first and places Availability status dead last.
+/// Keeps common fields (Name, Date modified, Type, Size, Date created, Length, and enabled media columns) first
+/// and places Availability status dead last.
 fn sort_column_order(drives: bool) -> Vec<usize> {
     if drives {
         vec![0, 1, 2, 3]
     } else {
-        vec![0, 1, 2, 3, sort_extra::CREATED_COL, sort_extra::DURATION_COL, 4]
+        let mut cols = vec![0, 1, 2, 3, sort_extra::CREATED_COL, sort_extra::DURATION_COL];
+        for cid in extra_cols::enabled_extra() {
+            if cid >= extra_cols::COL_DIMENSIONS && !cols.contains(&cid) {
+                cols.push(cid);
+            }
+        }
+        cols.push(4);
+        cols
     }
 }
 
@@ -57,7 +65,8 @@ fn core_sort_entry(col: usize) -> (&'static str, String) {
         3 => ("\u{E9D9}", tr!("rust_explorer.sort_by_size").to_string()),
         sort_extra::CREATED_COL => ("\u{E787}", sort_by_label(sort_extra::created_label())),
         sort_extra::DURATION_COL => ("\u{E823}", sort_by_label(sort_extra::duration_label())),
-        _ => ("\u{E753}", sort_by_label(crate::availability::label())),
+        4 => ("\u{E753}", sort_by_label(crate::availability::label())),
+        cid => ("\u{E8CB}", sort_by_label(extra_cols::title(cid))),
     }
 }
 
@@ -101,10 +110,14 @@ pub(crate) unsafe fn sort_group_menu_at(h: HWND, at: Option<POINT>) {
         menu::item(m, ID_COL_BASE + c, glyph, &lbl, cur_col == c);
     }
 
-    let id = menu::track_at(h, m, at.or_else(ui::sort_menu_anchor)) as usize;
+    let id = match (at, ui::chrome_bar_rect(), ui::sort_menu_anchor()) {
+        (Some(pt), _, _) => menu::track_at(h, m, Some(pt)),
+        (None, Some(ex), Some(pt)) => menu::track_below(h, m, ex, pt),
+        (None, _, anchor) => menu::track_at(h, m, anchor),
+    } as usize;
     match id {
         0 => {}
-        c if (ID_COL_BASE..=ID_COL_BASE + sort_extra::DURATION_COL).contains(&c) => {
+        c if (ID_COL_BASE..=ID_COL_BASE + extra_cols::COL_BITRATE).contains(&c) => {
             let (col, asc) = next_sort_order(cur_col, cur_asc, c - ID_COL_BASE);
             apply_sort_in_place(h, &dir, searching, col, asc);
         }
@@ -134,7 +147,7 @@ mod tests {
 
     #[test]
     fn sort_menu_ids_are_pairwise_disjoint() {
-        let mut ids: Vec<usize> = (0..=sort_extra::DURATION_COL).map(|c| ID_COL_BASE + c).collect();
+        let mut ids: Vec<usize> = (0..=extra_cols::COL_BITRATE).map(|c| ID_COL_BASE + c).collect();
         ids.extend([ID_ASC, ID_DESC, ID_FOLDERS_FIRST, ID_APPLY_ALL, ID_GROUP_NONE, ID_GROUP_DATE, ID_GROUP_TYPE]);
         let set: std::collections::HashSet<usize> = ids.iter().copied().collect();
         assert_eq!(set.len(), ids.len());

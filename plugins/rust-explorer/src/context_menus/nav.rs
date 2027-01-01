@@ -127,7 +127,7 @@ pub(crate) fn nav_menu(h: HWND, path: PathBuf, pinned_row: bool, row: usize, at:
     // Windows' menu waits for every extension it has. Ours shows at once; Shift asks the Shell for its extended verbs.
     // The full menu at once (#1425) is for real folders: the Shell may have none for the other rows.
     let custom_terms = if path.is_absolute() { terminals::load_entries() } else { Vec::new() };
-    let picked = if (unsafe { GetKeyState(0x10) } < 0 && path.is_absolute()) || (path.is_absolute() && full_menu_marker().exists()) {
+    let picked = if (unsafe { GetKeyState(0x10) } < 0 && path.is_absolute()) || (path.is_absolute() && full_menu_enabled()) {
         shell_nav_menu(h, &path, pinned_row, onedrive, &custom_terms, at)
     } else {
         match quick_nav_menu(h, &path, pinned_row, hide_opt, &custom_terms, at) {

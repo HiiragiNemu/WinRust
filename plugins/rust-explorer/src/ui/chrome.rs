@@ -6,11 +6,11 @@ use crate::wm::WM_UI;
 
 /// Hidden buttons use the same labels and command dispatch as visible ones. If there are no commands, More opens the folder menu directly.
 unsafe fn overflow(h: HWND, l: &Layout) -> i32 {
-    let (back, fwd, new) = ST.with_borrow(|s| (s.hist.pos > 0, s.hist.pos + 1 < s.hist.v.len(), can_create(&s.dir)));
+    let (back, fwd) = ST.with_borrow(|s| (s.hist.pos > 0, s.hist.pos + 1 < s.hist.v.len()));
     let items = [
         (BACK, l.back, "\u{E72B}", back), (FWD, l.fwd, "\u{E72A}", fwd),
         (UP, l.up, "\u{E74A}", true), (RELOAD, l.reload, "\u{E72C}", true),
-        (NEW, l.new, "\u{E710}", new), (SEARCH, l.search, "\u{E721}", !search_bar_bottom()),
+        (SEARCH, l.search, "\u{E721}", !search_bar_bottom()),
         (VIEW, l.view, "\u{E8FD}", true), (SORT, l.sort, "\u{E8CB}", true),
     ];
     let mut hidden = items.into_iter().filter(|(_, r, _, enabled)| *enabled && r.right <= r.left).peekable();

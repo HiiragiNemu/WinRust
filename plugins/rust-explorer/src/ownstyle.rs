@@ -7,9 +7,15 @@ use winrust_common::style::{self, ALL, OwnStyle};
 pub(super) const FIRST: usize = 250;
 pub(super) const LAST: usize = FIRST + 1 + ALL.len();
 
-/// The choice, for every window of this user; no file = as the bar.
+/// The choice, for every window of this user; no file = follow Windows light/dark app mode automatically.
 fn file() -> PathBuf { icons_marker().with_file_name("folder-style.txt") }
-fn saved() -> OwnStyle { OwnStyle::parse(&fs::read_to_string(file()).unwrap_or_default()) }
+fn saved_from(text: Option<&str>) -> OwnStyle {
+    match text.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(s) => OwnStyle::parse(s),
+        None => OwnStyle::Windows,
+    }
+}
+fn saved() -> OwnStyle { saved_from(fs::read_to_string(file()).ok().as_deref()) }
 
 /// Takes the saved choice: at the start, and when a window (this one too) broadcasts a new look.
 pub(super) fn load() { style::set_own_style(saved()); }
@@ -60,5 +66,13 @@ mod tests {
         assert_eq!(all[..2], [OwnStyle::Bar, OwnStyle::Windows]);
         assert_eq!(all[2..], ALL.map(OwnStyle::Fixed));
         assert_eq!((choice(FIRST - 1), choice(LAST + 1)), (OwnStyle::Bar, OwnStyle::Bar));
+    }
+
+    #[test]
+    fn missing_file_defaults_to_windows_app_mode() {
+        assert_eq!(saved_from(None), OwnStyle::Windows);
+        assert_eq!(saved_from(Some("  \r\n")), OwnStyle::Windows);
+        assert_eq!(saved_from(Some("bar")), OwnStyle::Bar);
+        assert_eq!(saved_from(Some("win11-dark")), OwnStyle::Fixed(style::Style::Win11Dark));
     }
 }

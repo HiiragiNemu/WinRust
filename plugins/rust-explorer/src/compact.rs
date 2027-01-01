@@ -40,12 +40,12 @@ pub(crate) const NORMAL: Spacing = Spacing {
     nav_head: crate::ui::NAV_HEAD, nav_row: crate::ui::NAV_ROW, nav_drive: crate::ui::NAV_DRIVE, nav_bar: 30,
 };
 
-/// Explorer's "Decrease space between items": tighter rows and gaps, while a row still holds its 16 px icon and a
-/// line of text (22 px card) and a drive row still holds its bar and label (18 px under the bar).
+/// Explorer's "Decrease space between items": crisp Windows Explorer / StartAllBack row density
+/// (26 px row pitch with 1 px margins -> 24 px card holding a 16 px icon + text, tight icon gaps).
 pub(crate) const COMPACT_SPACING: Spacing = Spacing {
-    details_row_h: 28, card_top: 4, card_bottom: 2,
-    grid_gap_x: 6, grid_gap_y: 2, label_gap: 2,
-    nav_head: 24, nav_row: 26, nav_drive: 46, nav_bar: 24,
+    details_row_h: 26, card_top: 1, card_bottom: 1,
+    grid_gap_x: 4, grid_gap_y: 2, label_gap: 2,
+    nav_head: 24, nav_row: 26, nav_drive: 44, nav_bar: 22,
 };
 
 /// The spacing of the switch's position `compact`.

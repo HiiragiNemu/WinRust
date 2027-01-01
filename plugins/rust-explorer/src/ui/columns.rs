@@ -77,7 +77,7 @@ pub(crate) unsafe fn fit_browser_columns_opt(list: HWND, client_width: i32, redr
     let drives = ST.with_borrow(|st| this_pc(&st.dir)) && !searching();
     let order = column_order_dyn(drives, rest_len);
     let primary_min = order.first().and_then(|&k| min.get(k).copied()).unwrap_or(0);
-    let widths = fitted::fit_dyn(list, column_widths_dyn(avail, &want, &min, name_floor(avail, primary_min), &order));
+    let widths = fitted::fit_dyn(list, column_widths_dyn(avail, &want, &min, name_floor(avail, primary_min), &order), &want);
     let cur = widths_now_dyn(list);
     if widths == cur { return; }
     set_widths_dyn_opt(list, &cur, &widths, redraw_suppressed);

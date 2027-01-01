@@ -70,7 +70,7 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
     }
     let real_dir = is_real_folder_bg(&dir, ui::searching());
     let from_right_click = at.is_some();
-    if use_shell_bg(desk(), full_menu_marker().exists(), from_right_click, real_dir) && try_shell_bg(h, &dir, desk(), at, shift_down) {
+    if use_shell_bg(desk(), full_menu_enabled(), from_right_click, real_dir) && try_shell_bg(h, &dir, desk(), at, shift_down) {
         return;
     }
     let menu_at = at.or_else(|| { let mut pt = POINT::default(); GetCursorPos(&mut pt); Some(pt) });
@@ -133,7 +133,7 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         menu::item(prefs, 49, "\u{E8B7}", tr!("rust_explorer.open_zip_files_with_the_default_app"), zip_default_app());
         menu::item(prefs, 63, "\u{E74D}", ask_delete::label(), ask_delete::on());
         menu::item(prefs, 70, "\u{E74D}", ask_delete::permanent_default_label(), ask_delete::permanent_default_yes());
-        menu::item(prefs, 57, "\u{E712}", full_menu_label(), full_menu_marker().exists());
+        menu::item(prefs, 57, "\u{E712}", full_menu_label(), full_menu_enabled());
         ui::append_nav_pane_menu(prefs);
         menu::submenu(m, "\u{E713}", tr!("rust_explorer.preferences"), prefs);
         menu::sep(m);
@@ -182,7 +182,7 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         menu::item(view, 44, "\u{E790}", tr!("rust_explorer.use_winrust_theme_for_icon_menus"), desktop_menu_theme().exists());
         let program = folder_program();
         menu::item(view, 64, "\u{E8B7}", &folder_program_label(program.as_deref()), program.is_some());
-        menu::item(view, 57, "\u{E712}", full_menu_label(), full_menu_marker().exists());
+        menu::item(view, 57, "\u{E712}", full_menu_label(), full_menu_enabled());
         menu::submenu(m, "\u{E890}", tr!("rust_explorer.view"), view);
         layouts_menu.append(m, layouts::Store::local());
         apps.append(m);
@@ -245,7 +245,7 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         70 => return ask_delete::flip_permanent_default(),
         74 => { ui::set_search_bar_bottom(h, true); return; }
         75 => { ui::set_search_bar_bottom(h, false); return; }
-        57 => return flip_marker(&full_menu_marker()),
+        57 => return flip_full_menu(),
         64 => return switch_folder_program(h),
         16 => toggle_show_hidden(), // the reload below lists them
         66 => toggle_show_system(),
@@ -377,7 +377,7 @@ mod tests {
             MENU_OPEN, MENU_OPEN_WITH, MENU_CUT, MENU_COPY, MENU_COPY_PATH, MENU_DELETE,
             MENU_PROPERTIES, MENU_MORE, MENU_WALLPAPER, MENU_LOCATION, MENU_OPEN_TAB,
             MENU_RUNAS, MENU_EDIT, MENU_SHORTCUT, MENU_SHORTCUT_DESKTOP, MENU_BG_FULL,
-            MENU_NEW_FENCE, MENU_REFRESH, MENU_START_PIN, MENU_CHECKSUM, MENU_LABEL, MENU_PS_RUN, MENU_COLOR,
+            MENU_NEW_FENCE, MENU_BG_PASTE, MENU_BG_PASTE_SHORTCUT, MENU_REFRESH, MENU_START_PIN, MENU_CHECKSUM, MENU_LABEL, MENU_PS_RUN, MENU_COLOR,
             MENU_DESK_ICON_LARGE, MENU_DESK_ICON_MED, MENU_DESK_ICON_SMALL, MENU_DESK_ARRANGE,
             MENU_DESK_AUTOSORT, MENU_DESK_TOGGLE_ICONS, MENU_DESK_SORT_NAME, MENU_DESK_SORT_SIZE,
             MENU_DESK_SORT_TYPE, MENU_DESK_SORT_DATE, MENU_DESK_REFRESH, MENU_DESK_PASTE,
@@ -385,7 +385,7 @@ mod tests {
         let unique: std::collections::HashSet<u32> = all_menu_ids.iter().copied().collect();
         assert_eq!(unique.len(), all_menu_ids.len(), "MENU_* constants must be distinct");
         assert!(!is_desktop_layout_cmd(MENU_MORE as i32), "MENU_MORE must not be captured by desktop layout arm");
-        for id in [MENU_MORE, MENU_BG_FULL, MENU_NEW_FENCE, MENU_REFRESH] {
+        for id in [MENU_MORE, MENU_BG_FULL, MENU_NEW_FENCE, MENU_BG_PASTE, MENU_BG_PASTE_SHORTCUT, MENU_REFRESH] {
             assert!(id > 0x7FFF, "shell extra/more menu id {id:#x} must be outside QueryContextMenu 1..=0x7FFF");
             assert!(!(viewmode::FIRST..=date_format::LAST).contains(&(id as usize)));
             assert!(!(ownstyle::FIRST..=ownstyle::LAST).contains(&(id as usize)));

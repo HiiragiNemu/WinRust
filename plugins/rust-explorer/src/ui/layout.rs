@@ -15,6 +15,7 @@ impl Layout {
 pub(crate) fn rc(l: i32, t: i32, r: i32, b: i32) -> RECT { RECT { left: l, top: t, right: r, bottom: b } }
 
 /// Width of the New button: glyph, the translated label and the drop-down chevron at the window DPI.
+#[allow(dead_code)]
 pub(crate) fn new_button_w() -> i32 {
     NEW_W.with(|c| {
         if c.get() > 0 { return c.get(); }
@@ -85,13 +86,8 @@ pub(crate) fn layout(cw: i32, n: usize) -> Layout {
     } else {
         more.left
     };
-    let (can_new, drives) = ST.with(|s| s.try_borrow().map_or((false, false), |s| (can_create(&s.dir), this_pc(&s.dir))));
-    let new_left = reload.right + sc(6);
-    let new = if can_new && slots >= 9 {
-        let room = right_bound - new_left - sc(8);
-        let width = if new_button_w() <= room { new_button_w() } else { bs };
-        if width <= room { rc(new_left, by0, new_left + width, by1) } else { hidden }
-    } else { hidden };
+    let drives = ST.with(|s| s.try_borrow().is_ok_and(|s| this_pc(&s.dir)));
+    let new = hidden; // personal layout: keep New in the folder right-click menu to give the address bar extra width
     // A separate address row frees the whole gap between navigation and the right toolbar buttons.
     let start = new.right.max(left - gap) + sc(8);
     let reserve = if separate_address(cw) { 0 } else { sc(120) + sc(8) };

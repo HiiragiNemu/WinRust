@@ -206,7 +206,11 @@ fn reload_manual_style() {
     crate::reload_lang(); // the same broadcast also announces a language switch
     // WINRUST_STYLE overrides the file for this process only (to look at a style without switching every window)
     let name = std::env::var("WINRUST_STYLE").ok().or_else(|| read_file("style.txt"));
-    store(Style::parse(&name.unwrap_or_default()));
+    let s = match name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(n) => Style::parse(n),
+        None => if windows_looks::windows_is_light() { Style::Win11Light } else { Style::Win11Dark },
+    };
+    store(s);
 }
 
 pub mod caelestia_ini;

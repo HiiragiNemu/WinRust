@@ -112,7 +112,7 @@ pub(super) unsafe fn try_shell_bg(h: HWND, dir: &Path, desktop: bool, at: Option
         sh::show_folder_bg(h, dir, &extra, at)
     };
     match picked {
-        Ok(sh::MenuChoice::Custom(id)) if id == MENU_BG_FULL => flip_marker(&full_menu_marker()),
+        Ok(sh::MenuChoice::Custom(id)) if id == MENU_BG_FULL => flip_full_menu(),
         Ok(sh::MenuChoice::Custom(id)) if id == MENU_REFRESH => super::menu::refresh_window(h),
         Ok(sh::MenuChoice::Custom(id)) if id == MENU_BG_PASTE => paste_here(h, &dir.to_path_buf()),
         Ok(sh::MenuChoice::Custom(id)) if id == MENU_BG_PASTE_SHORTCUT => {

@@ -170,8 +170,10 @@ pub(super) fn zip_default_marker() -> PathBuf { mixed_marker().with_file_name("z
 
 pub(super) fn zip_default_app() -> bool { zip_default_marker().exists() }
 
-/// "Show the full Windows menu on right-click" (#1425): the marker is absent by default, so the short menu comes first.
-pub(super) fn full_menu_marker() -> PathBuf { mixed_marker().with_file_name("full-menu") }
+/// "Show the full Windows menu on right-click": ON by default unless opted out via `full-menu-off`.
+pub(super) fn full_menu_off_marker() -> PathBuf { mixed_marker().with_file_name("full-menu-off") }
+pub(crate) fn full_menu_enabled() -> bool { !full_menu_off_marker().exists() }
+pub(crate) fn flip_full_menu() { flip_marker(&full_menu_off_marker()); }
 
 pub(super) fn group_marker() -> PathBuf { PathBuf::from(env::var_os("APPDATA").unwrap_or_default()).join(r"rust-explorer\group-by-date") }
 

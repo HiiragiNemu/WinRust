@@ -103,12 +103,12 @@ pub(super) fn set_thumbs_opt(h: HWND, on: bool, persist: bool) {
 pub(crate) fn toggle_compact() {
     let on = !compact::on();
     compact::set(on);
-    let f = compact_marker();
+    let off = compact_off_marker();
     if on {
-        if let Some(d) = f.parent() { let _ = fs::create_dir_all(d); }
-        let _ = fs::write(&f, "");
+        let _ = fs::remove_file(&off);
     } else {
-        let _ = fs::remove_file(&f);
+        if let Some(d) = off.parent() { let _ = fs::create_dir_all(d); }
+        let _ = fs::write(&off, "");
     }
     if desk() { return; } // the desktop lays its icons out itself
     let (main_list, glist, active) = ST.with_borrow(|st| (st.main_list, st.glist, st.list));

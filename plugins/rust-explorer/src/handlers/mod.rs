@@ -68,7 +68,7 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
             put(list, LVM_SETIMAGELIST, LVSIL_NORMAL as usize, himl);
             sh::start_thumbs(h as isize);
             THUMBS.store(thumbs, Relaxed);
-            compact::set(compact_marker().exists());
+            compact::set(!compact_off_marker().exists());
             ui::checks::load();
             load_show_hidden();
             ST.with_borrow_mut(|st| { st.himl = himl; st.thumbs = thumbs; });
@@ -142,9 +142,9 @@ pub(super) unsafe fn on_ui(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
                     _ => {}
                 }
             }
-            15 | 16 => {
+            15 => {
                 let dir = cur_dir();
-                if console_dir(&dir) { if wp == 15 { open_ps(h, &dir) } else { open_admin(h, &dir, true) } }
+                if console_dir(&dir) { open_admin(h, &dir, true); }
             }
             20 if ui::nav_path(lp as usize).is_some_and(|p| p.as_os_str() == ui::MAPDRIVE) => {
                 // the dialog is the shell's wizard and stays open as long as the user likes: on a worker, then refresh the pane

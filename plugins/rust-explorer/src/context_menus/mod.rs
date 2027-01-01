@@ -205,6 +205,24 @@ fn a_search_hit_is_worked_on_in_its_own_folder() {
     assert_eq!(item_folder(Path::new(THIS_PC), hit, true), Path::new(r"C:\Users\me\Downloads"));
     let (desktop, public) = (Path::new(r"C:\Users\me\Desktop"), Path::new(r"C:\Users\Public\Desktop\tool.zip"));
     assert_eq!(item_folder(desktop, public, false), desktop);
+    let filtered = shell_selection_extras(&[
+        (MENU_OPEN_TAB, "tab"),
+        (MENU_CMD_ADMIN, "cmd admin"),
+        (MENU_PS_ADMIN, "ps admin"),
+        (MENU_CODE, "vscode"),
+        (MENU_CMD, "cmd"),
+        (MENU_RENAME, "rename"),
+        (MENU_PIN, "pin"),
+    ]);
+    assert_eq!(filtered, [(MENU_OPEN_TAB, "tab"), (MENU_RENAME, "rename"), (MENU_PIN, "pin")]);
+}
+
+/// Filters custom WinRust selection menu items forwarded into the native Windows Shell context menu:
+/// omits redundant terminal/VS Code launchers already available via Shell extensions or the top toolbar.
+fn shell_selection_extras<'a>(extra: &[(u32, &'a str)]) -> Vec<(u32, &'a str)> {
+    extra.iter().copied().filter(|&(id, _)| {
+        !matches!(id, MENU_SHORTCUT_DESKTOP | MENU_ZIP | MENU_TERM | MENU_CMD | MENU_CMD_ADMIN | MENU_PS_ADMIN | MENU_CODE)
+    }).collect()
 }
 
 /// The menu for the selection: the short one first, the shell's own behind "Show more options".
@@ -221,7 +239,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
     ];
     if can_make_shortcuts(paths, dir) { extra.insert(0, (MENU_SHORTCUT_DESKTOP, send_to_desktop_label())); }
     if !desk() && matches!(paths, [p] if p.is_dir()) { extra.insert(0, (MENU_OPEN_TAB, open_tab_label())); }
-    if !paths.is_empty() && code().is_some() && (paths.len() == 1 || paths.iter().all(|p| p.is_file())) {
+    if !paths.is_empty() && code().is_some() && paths.iter().all(|p| p.is_file()) {
         extra.insert(1, (MENU_CODE, code_label()));
     }
     let loc_target = location_target(dir, paths, searching, ui::recent());
@@ -234,7 +252,6 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
     if console_dir(here) {
         for e in custom_terms.iter().rev() { extra.insert(1, (e.id, e.terminal.label.as_str())); }
         if wt().is_some() { extra.insert(1, (MENU_TERM, term_label())); }
-        extra.splice(1..1, [(MENU_CMD_ADMIN, cmd_admin_label()), (MENU_PS_ADMIN, ps_admin_label())]);
     } else {
         extra.retain(|(id, _)| *id != MENU_CMD);
     }
@@ -255,7 +272,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
     }
     if matches!(paths, [p] if p.is_file()) { extra.push((MENU_CHECKSUM, checksum::label())); }
     let shell_extra: Vec<(u32, &str)> = if jobs::busy() || paths.iter().any(sh::is_portable) { Vec::new() } else {
-        extra.iter().copied().filter(|&(id, _)| !matches!(id, MENU_SHORTCUT_DESKTOP | MENU_ZIP | MENU_TERM)).collect()
+        shell_selection_extras(&extra)
     };
     let extra = if jobs::busy() || paths.iter().any(sh::is_portable) { &[][..] } else { &extra[..] };
     // where the click was: the long menu opens at the same spot as the short one
@@ -265,7 +282,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         Some(pt)
     });
     // Native Windows menu: keep Shell's layout clean and only inject Explorer-equivalent items unavailable outside IShellView.
-    let picked = if extra.is_empty() || unsafe { GetKeyState(0x10) } < 0 || full_menu_marker().exists() {
+    let picked = if extra.is_empty() || unsafe { GetKeyState(0x10) } < 0 || full_menu_enabled() {
         sh::show(h, paths, &shell_extra, at, true)
     } else {
         let (id, share_entries, goto_entries, custom_choices) = quick_menu(h, paths, extra, can_make_shortcuts(paths, dir), at);

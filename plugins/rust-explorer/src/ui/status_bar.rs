@@ -12,6 +12,7 @@ const HOT_NONE: i32 = 0;
 const HOT_PILL: i32 = 7300;
 const HOT_SCOPE: i32 = 7301;
 const HOT_CLEAR: i32 = 7302;
+const HOT_SORT: i32 = 7303;
 
 static STATUS_EDIT_OLD: AtomicIsize = AtomicIsize::new(0);
 
@@ -24,6 +25,7 @@ thread_local! {
     static LAST_SCOPE_R: Cell<RECT> = const { Cell::new(RECT { left: 0, top: 0, right: 0, bottom: 0 }) };
     static LAST_CLEAR_R: Cell<RECT> = const { Cell::new(RECT { left: 0, top: 0, right: 0, bottom: 0 }) };
     static LAST_PILL_R: Cell<RECT> = const { Cell::new(RECT { left: 0, top: 0, right: 0, bottom: 0 }) };
+    static LAST_SORT_R: Cell<RECT> = const { Cell::new(RECT { left: 0, top: 0, right: 0, bottom: 0 }) };
 }
 
 pub(crate) fn status_window() -> HWND { STATUS_WND.get() as HWND }
@@ -202,6 +204,8 @@ unsafe fn status_hit(x: i32, y: i32) -> i32 {
     if cr.right > cr.left && inside(&cr, x, y) { return HOT_CLEAR; }
     let pr = LAST_PILL_R.get();
     if pr.right > pr.left && inside(&pr, x, y) { return HOT_PILL; }
+    let sort_r = LAST_SORT_R.get();
+    if sort_r.right > sort_r.left && inside(&sort_r, x, y) { return HOT_SORT; }
     HOT_NONE
 }
 
@@ -241,6 +245,8 @@ unsafe fn paint_rx_status(sw: HWND) {
     LAST_CLEAR_R.set(l.clear);
 
     let hot = STATUS_HOT.get();
+    let light = winrust_common::style::style().light();
+    let bar_hover = chrome_hover_color(pal().bg, light, pal().accent, pal().hover);
     let (f_txt, f_glyph, f_small) = (kept_font(12, 400, ui_face()) as HFONT, kept_font(14, 400, winrust_common::style::icon_face()) as HFONT, kept_font(11, 400, winrust_common::style::icon_face()) as HFONT);
     let of = SelectObject(dc, f_txt);
     SetBkMode(dc, TRANSPARENT as i32);
@@ -256,14 +262,14 @@ unsafe fn paint_rx_status(sw: HWND) {
         SelectObject(dc, f_glyph);
         text(dc, "\u{E721}", l.icon, if focused || (searching() && !recent()) { pal().accent } else { pal().dim }, DT_CENTER);
         if l.clear.right > l.clear.left {
-            glow(dc, HOT_CLEAR, l.clear, pill(), pal().hover, sc(6), hot == HOT_CLEAR);
+            glow(dc, HOT_CLEAR, l.clear, pill(), crumb_hover_color(pill(), light, pal().accent, pal().text), sc(6), hot == HOT_CLEAR);
             SelectObject(dc, f_small);
             text(dc, "\u{E711}", l.clear, if hot == HOT_CLEAR { pal().text } else { pal().dim }, DT_CENTER);
         }
         if l.scope.right > l.scope.left {
             let chip_base = mix(pill(), pal().text, 0.08);
             fill(dc, l.scope, chip_base, sc(8));
-            glow(dc, HOT_SCOPE, l.scope, chip_base, pal().hover, sc(8), hot == HOT_SCOPE);
+            glow(dc, HOT_SCOPE, l.scope, chip_base, crumb_hover_color(chip_base, light, pal().accent, pal().text), sc(8), hot == HOT_SCOPE);
             SelectObject(dc, f_txt);
             text(dc, &chip_label, l.scope, if hot == HOT_SCOPE { pal().text } else { pal().accent }, DT_CENTER);
         }
@@ -274,7 +280,15 @@ unsafe fn paint_rx_status(sw: HWND) {
         SelectObject(dc, f_txt);
         text(dc, &left, l.left, pal().dim, DT_LEFT);
         if !drives && l.right.right > l.right.left {
-            text(dc, &right, l.right, pal().dim, DT_RIGHT);
+            let mut tr = rc(0, 0, 0, 0);
+            DrawTextW(dc, w(&right).as_ptr(), -1, &mut tr, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+            let rw = (tr.right + sc(16)).min(l.right.right - l.right.left);
+            let sr = rc((l.right.right - rw).max(l.right.left), l.right.top + sc(4), l.right.right, l.right.bottom - sc(4));
+            LAST_SORT_R.set(sr);
+            glow(dc, HOT_SORT, sr, pal().bg, bar_hover, sc(6), hot == HOT_SORT);
+            text(dc, &right, sr, if hot == HOT_SORT { pal().text } else { pal().dim }, DT_CENTER);
+        } else {
+            LAST_SORT_R.set(rc(0, 0, 0, 0));
         }
     }
     SelectObject(dc, of);
@@ -303,6 +317,14 @@ pub(crate) unsafe extern "system" fn status_proc(h: HWND, m: u32, wp: WPARAM, lp
                 HOT_SCOPE => { press(HOT_SCOPE); InvalidateRect(h, ptr::null(), 0); PostMessageW(root, WM_UI, 25, 0); }
                 HOT_CLEAR => { press(HOT_CLEAR); clear_bottom_search(root, false); }
                 HOT_PILL => { let se = status_edit(); if !se.is_null() { SetFocus(se); } InvalidateRect(h, ptr::null(), 0); }
+                HOT_SORT => {
+                    press(HOT_SORT);
+                    InvalidateRect(h, ptr::null(), 0);
+                    let sr = LAST_SORT_R.get();
+                    let mut pt = POINT { x: sr.left, y: sr.top };
+                    ClientToScreen(h, &mut pt);
+                    crate::desktop::sort_group_menu_at(root, Some(pt));
+                }
                 _ => {}
             }
         }

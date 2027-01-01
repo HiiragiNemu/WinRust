@@ -32,7 +32,6 @@ pub(crate) fn tip_text(k: i32) -> &'static str {
             tr!("rust_explorer.paste_2"),
             tr!("rust_explorer.rename_2"),
             tr!("rust_explorer.delete_3"),
-            ps_label(),
             ps_admin_label(),
         ][(k - CMD) as usize],
         _ => "",

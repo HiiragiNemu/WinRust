@@ -34,8 +34,10 @@ pub(crate) const THUMB_SIZES: [i32; 9] = [viewmode::SMALL, 48, 64, 80, 96, 128, 
 pub(crate) fn thumb_size_file() -> PathBuf { icons_marker().with_file_name("folder-thumb-size.txt") }
 /// Present: folder windows open in the thumbnail view, as last picked (#849).
 pub(crate) fn thumbs_marker() -> PathBuf { icons_marker().with_file_name("folder-thumbs") }
-/// Present: folder windows show the compact spacing, "Decrease space between items" (#1786).
+/// Kept for sibling config path helpers (`folder-checks`, etc.).
 pub(crate) fn compact_marker() -> PathBuf { icons_marker().with_file_name("folder-compact") }
+/// Present: folder windows use relaxed spacing (compact Windows Explorer density is ON by default).
+pub(crate) fn compact_off_marker() -> PathBuf { icons_marker().with_file_name("folder-compact-off") }
 /// The size last picked, in logical pixels; 64 by default (the fixed 96 px of before on a 150% screen).
 pub(crate) fn saved_thumb_size() -> i32 {
     fs::read_to_string(thumb_size_file()).ok().and_then(|s| s.trim().parse().ok()).filter(|v| THUMB_SIZES.contains(v)).unwrap_or(64)

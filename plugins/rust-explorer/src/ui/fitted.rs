@@ -5,9 +5,9 @@ use super::*;
 use std::sync::OnceLock;
 
 const FILE: &str = "fitted-columns";
-/// Name is never fitted narrower or wider than this (logical px): short names do not make the columns jump from folder to folder,
-/// and one very long name does not push them away from all the others.
-const NAME: [i32; 2] = [320, 600];
+/// Name is never fitted narrower or wider than this (logical px): short names keep a clean floor,
+/// while long names expand up to 1400 DIP so full folder/file names stay readable with horizontal scroll.
+const NAME: [i32; 2] = [200, 1400];
 
 static ON: AtomicBool = AtomicBool::new(false);
 static INIT: OnceLock<()> = OnceLock::new();
@@ -44,7 +44,7 @@ pub(crate) fn toggle() {
     ON.store(next, Relaxed);
     set_in(&dir(), next);
     let main = ST.with_borrow(|st| st.main_list);
-    unsafe { if custom_rows(main) { measure_columns(main, true); } } // the other views measure when they give way to the details
+    unsafe { if custom_rows(main) { measure_columns(main, false); } }
 }
 
 pub(crate) fn label() -> &'static str {
@@ -77,29 +77,33 @@ pub(crate) unsafe fn measure(list: HWND, dc: HDC, drives: bool, keep: bool) {
     WIDTH.set(wanted(WIDTH.get(), around + names, keep));
 }
 
-/// `widths` as they fill the list, with Name no wider than it needs to be while the option is on.
-pub(crate) unsafe fn fit_dyn(list: HWND, mut widths: Vec<i32>) -> Vec<i32> {
-    if of(list) && WIDTH.get().0 > 0 && !widths.is_empty() { widths[0] = widths[0].min(WIDTH.get().0); }
+/// `widths` in fitted mode keep Name and every enabled column at their full content/dragged width
+/// (never squishing or dropping columns when wider than the viewport, activating horizontal scroll).
+pub(crate) unsafe fn fit_dyn(list: HWND, mut widths: Vec<i32>, want_rest: &[i32]) -> Vec<i32> {
+    if of(list) && !widths.is_empty() {
+        if WIDTH.get().0 > 0 { widths[0] = WIDTH.get().0; }
+        for (dst, &w) in widths[1..].iter_mut().zip(want_rest.iter()) {
+            if w > 0 { *dst = w; }
+        }
+    }
     widths
 }
 
 /// The user dragged Name to `width` px.
 pub(crate) fn dragged(width: i32) { WIDTH.set((width, true)); }
 
-/// Right end of the rows: that of the last column.
+/// Right end of the rows in content coordinates: full sum of columns when horizontally scrollable.
 pub(crate) unsafe fn rows_right(list: HWND, client_width: i32) -> i32 {
     let full = columns_right(client_width);
-    if of(list) { full.min(widths_now_dyn(list).iter().sum()) } else { full }
+    let sum: i32 = widths_now_dyn(list).iter().sum();
+    if of(list) { sum.max(sc(60)) } else { sum.max(full) }
 }
 
-/// Dynamic N-column fitted drag resize: only column `k` moves while other columns keep their widths.
-pub(crate) fn resized_dyn(cur: &[i32], mins: &[i32], k: usize, target: i32, avail: i32) -> Vec<i32> {
+/// Dynamic N-column fitted drag resize: column `k` moves freely (allowing widths wider than the viewport for horizontal scroll).
+pub(crate) fn resized_dyn(cur: &[i32], mins: &[i32], k: usize, target: i32, _avail: i32) -> Vec<i32> {
     let mut next = cur.to_vec();
     if next.is_empty() || mins.len() != next.len() || k >= next.len() { return next; }
-    for j in 1..next.len() { next[j] = next[j].max(mins[j]); }
-    next[0] = next[0].min(avail - next[1..].iter().sum::<i32>());
-    let others = next.iter().sum::<i32>() - next[k];
-    next[k] = target.min(avail - others).max(mins[k]);
+    next[k] = target.max(mins[k]);
     next
 }
 
@@ -123,14 +127,12 @@ mod tests {
         assert_eq!(resized(cur, MINS, 0, 450, 1000), [450, 120, 80, 60, 80]);
         assert_eq!(resized(cur, MINS, 0, 90, 1000), [200, 120, 80, 60, 80], "not below the minimum");
         assert_eq!(resized(cur, MINS, 4, 90, 1000), [400, 120, 80, 60, 90], "the last column has a divider too");
-        assert_eq!(resized(cur, MINS, 1, 900, 780), [400, 160, 80, 60, 80], "the columns never leave the list");
-        assert_eq!(resized(cur, MINS, 2, 80, 740), cur, "a full list");
+        assert_eq!(resized(cur, MINS, 1, 900, 780), [400, 900, 80, 60, 80], "fitted columns can widen past viewport for horizontal scroll");
     }
 
     #[test]
     fn a_minimum_that_grew_is_met() {
-        assert_eq!(resized([400, 120, 80, 40, 80], MINS, 0, 400, 1000), [400, 120, 80, 50, 80]);
-        assert_eq!(resized([400, 120, 80, 40, 80], MINS, 2, 80, 720), [390, 120, 80, 50, 80], "no room left: Name gives it");
+        assert_eq!(resized([400, 120, 80, 40, 80], MINS, 3, 40, 1000), [400, 120, 80, 50, 80]);
     }
 
     #[test]
