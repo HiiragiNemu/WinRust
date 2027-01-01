@@ -36,15 +36,16 @@ pub(crate) struct Spacing {
 /// The default spacing: the numbers the folder window used before #1786 (the constants of the UI modules).
 pub(crate) const NORMAL: Spacing = Spacing {
     details_row_h: crate::ui::DETAILS_ROW_H, card_top: crate::ui::CARD_TOP, card_bottom: crate::ui::CARD_BOTTOM,
-    grid_gap_x: crate::ui::GRID_GAP_X, grid_gap_y: crate::ui::GRID_GAP_Y, label_gap: 6,
+    grid_gap_x: crate::ui::GRID_GAP_X, grid_gap_y: crate::ui::GRID_GAP_Y, label_gap: 10,
     nav_head: crate::ui::NAV_HEAD, nav_row: crate::ui::NAV_ROW, nav_drive: crate::ui::NAV_DRIVE, nav_bar: 30,
 };
 
 /// Explorer's "Decrease space between items": crisp Windows Explorer / StartAllBack row density
-/// (26 px row pitch with 1 px margins -> 24 px card holding a 16 px icon + text, tight icon gaps).
+/// (26 px row pitch with 1 px margins -> 24 px card holding a 16 px icon + text), while preserving
+/// comfortable horizontal and vertical thumbnail gaps so marquee drag-selection always has room to start.
 pub(crate) const COMPACT_SPACING: Spacing = Spacing {
     details_row_h: 26, card_top: 1, card_bottom: 1,
-    grid_gap_x: 4, grid_gap_y: 2, label_gap: 2,
+    grid_gap_x: 14, grid_gap_y: 10, label_gap: 8,
     nav_head: 24, nav_row: 26, nav_drive: 44, nav_bar: 22,
 };
 
@@ -66,7 +67,7 @@ mod tests {
     fn normal_spacing_is_the_unchanged_default() {
         assert_eq!(metrics(false), NORMAL);
         assert_eq!((NORMAL.details_row_h, NORMAL.nav_row, NORMAL.nav_head), (40, 34, 26));
-        assert_eq!((NORMAL.grid_gap_x, NORMAL.grid_gap_y, NORMAL.label_gap), (12, 6, 6));
+        assert_eq!((NORMAL.grid_gap_x, NORMAL.grid_gap_y, NORMAL.label_gap), (16, 14, 10));
     }
 
     #[test]

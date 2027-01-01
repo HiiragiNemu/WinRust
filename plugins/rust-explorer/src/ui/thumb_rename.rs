@@ -8,9 +8,9 @@ pub(crate) const CARD_X: i32 = 6; // right inset of a details row card from the 
 pub(crate) const CARD_LEFT: i32 = 22; // left gutter of a details row card for effortless marquee drag
 pub(crate) const CARD_TOP: i32 = 6; // margin above each details row card, also under the header
 pub(crate) const CARD_BOTTOM: i32 = 2; // margin below each details row card (8 px between two cards)
-pub(crate) const GRID_GAP_X: i32 = 12; // extra margin between thumbnail grid cells
-pub(crate) const GRID_GAP_Y: i32 = 6; // extra margin between thumbnail grid rows
-pub(crate) const GRID_CARD_X: i32 = 6; // margin between a grid item card and its cell side
+pub(crate) const GRID_GAP_X: i32 = 16; // empty horizontal channel between adjacent thumbnail cards for marquee drag
+pub(crate) const GRID_GAP_Y: i32 = 14; // empty vertical channel between thumbnail rows for marquee drag
+pub(crate) const GRID_CARD_X: i32 = 8; // horizontal inset of a drive tile / thumbnail card inside its cell
 pub(crate) const GRID_CARD_TOP: i32 = 2; // margin above a grid item card
 pub(crate) const GRID_CARD_BOTTOM: i32 = 2; // margin below a grid item card
 
@@ -36,10 +36,8 @@ pub(crate) fn thumb_cell_w() -> i32 { (thumb() + sc(18).min(48)).max(sc(72).min(
 pub(crate) unsafe fn thumb_spacing(list: HWND) {
     if SendMessageW(list, LVM_GETVIEW, 0, 0) as u32 != LV_VIEW_ICON { return; }
     let _g = overlays::layout_guard(list);
-    // the plain thumbnail grid gets a gap between its cells; labels keep their own wrap width
-    let grid = ST.with(|c| c.try_borrow().is_ok_and(|st| st.thumbs && st.main_list == list && st.glist != list));
     let spacing = compact::cur();
-    let cx = thumb_cell_w() + if grid { sc(spacing.grid_gap_x) } else { 0 };
+    let cx = thumb_cell_w() + sc(spacing.grid_gap_x);
     let dc = GetDC(list);
     let old = SelectObject(dc, SendMessageW(list, WM_GETFONT, 0, 0) as HGDIOBJ);
     let mut tm: TEXTMETRICW = std::mem::zeroed();
@@ -54,12 +52,39 @@ pub(crate) unsafe fn thumb_spacing(list: HWND) {
     }
     // the grouped icon view's pictures carry extra top padding for its date heading rows
     let pad = if ST.with(|c| c.try_borrow().is_ok_and(|st| st.glist == list)) { sc(GROUP_HEAD_PAD) } else { 0 };
-    let cy = thumb() + pad + line_h * 2 + sc(spacing.label_gap) + if grid { sc(spacing.grid_gap_y) } else { 0 };
+    let cy = thumb() + pad + line_h * 2 + sc(spacing.label_gap) + sc(spacing.grid_gap_y);
     let want = ((cy as isize) << 16) | cx as isize;
     if put(list, LVM_GETITEMSPACING, 0, 0) != want {
         put(list, LVM_SETICONSPACING, 0, want);
         invalidate_heading_cache();
     }
+}
+
+/// Visible painted card of an `LV_VIEW_ICON` thumbnail cell: insets horizontally by half of
+/// `compact::cur().grid_gap_x` so adjacent cards always have a crisp clickable empty channel between them
+/// for marquee drag-selection (ComCtl32 v6 always stretches `LVIR_BOUNDS` edge-to-edge to full `cx`).
+pub(crate) fn thumb_card_rect(item: RECT) -> RECT {
+    let gx = sc(compact::cur().grid_gap_x) / 2;
+    let w = item.right - item.left;
+    let inset_x = if w > gx * 2 + sc(32) { gx } else { 0 };
+    rc(item.left + inset_x, item.top, item.right - inset_x, item.bottom)
+}
+
+/// Shared `(fill, optional_border)` colors for thumbnail cards and their expanded-label extension,
+/// guaranteeing zero color seam across light mode, dark mode, hot-selected, and focused states.
+pub(crate) fn thumb_card_colors(sel: bool, hot: bool, focus: bool, copied: bool) -> (u32, Option<u32>) {
+    let base = listbg();
+    let bg = card_bg(sel, hot, focus);
+    let border = if copied {
+        Some(mix(base, pal().accent, 0.55))
+    } else if sel {
+        Some(mix(base, if focus { pal().accent } else { pal().dim }, if hot { 0.62 } else { 0.48 }))
+    } else if hot {
+        Some(mix(base, pal().text, 0.14))
+    } else {
+        None
+    };
+    (bg, border)
 }
 
 /// Label under a thumbnail: `name` wrapped to at most two lines of the list font, with a trailing ellipsis when it
@@ -71,18 +96,34 @@ pub(crate) unsafe fn thumb_label(list: HWND, name: &str) -> String {
     let mut tm: TEXTMETRICW = std::mem::zeroed();
     GetTextMetricsW(dc, &mut tm);
     let line_h = (tm.tmHeight + tm.tmExternalLeading).max(1);
-    let (label, _) = fit_label(dc, name, cx - 4, line_h);
+    let (label, _) = fit_label_edit(dc, name, (cx - sc(8)).max(sc(24)), line_h);
     SelectObject(dc, old);
     ReleaseDC(list, dc);
     label
 }
 
-/// Rows `s` takes at `width`, wrapped by the list's own rule (DrawText with DT_WORDBREAK). DrawText does not split a
-/// word with no break in it: `label_width` tells whether such a line overflows the cell.
-pub(crate) unsafe fn label_lines(dc: HDC, s: &str, width: i32, line_h: i32) -> i32 {
-    let mut r = RECT { left: 0, top: 0, right: width.max(1), bottom: 0 };
-    DrawTextW(dc, w(s).as_ptr(), -1, &mut r, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
-    ((r.bottom - r.top + line_h / 2) / line_h).max(1)
+/// Wraps `s` to at most two lines using `DT_WORDBREAK | DT_EDITCONTROL` (matching ComCtl32's mid-word break rule
+/// for long unspaced tokens) with a trailing `…` when truncated.
+pub(crate) unsafe fn fit_label_edit(dc: HDC, s: &str, width: i32, line_h: i32) -> (String, bool) {
+    let width = width.max(1);
+    let lines_of = |text: &str| -> i32 {
+        let mut r = RECT { left: 0, top: 0, right: width, bottom: 0 };
+        DrawTextW(dc, w(text).as_ptr(), -1, &mut r, DT_CALCRECT | DT_WORDBREAK | DT_EDITCONTROL | DT_NOPREFIX);
+        ((r.bottom - r.top + line_h / 2) / line_h).max(1)
+    };
+    let n = lines_of(s);
+    if n <= 2 { return (s.to_string(), n == 2); }
+    let chars: Vec<char> = s.chars().collect();
+    let (mut lo, mut hi) = (0usize, chars.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let mut t: String = chars[..mid].iter().collect();
+        t.push('…');
+        if lines_of(&t) <= 2 { lo = mid; } else { hi = mid - 1; }
+    }
+    let mut t: String = chars[..lo].iter().collect();
+    t.push('…');
+    (t, true)
 }
 
 /// Width `s` takes on a single line.
@@ -90,52 +131,6 @@ pub(crate) unsafe fn label_width(dc: HDC, s: &str) -> i32 {
     let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     DrawTextW(dc, w(s).as_ptr(), -1, &mut r, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
     r.right - r.left
-}
-
-/// Longest prefix of `chars` whose width fits `width` (binary search: a prefix is never wider than a longer one).
-pub(crate) unsafe fn fit_prefix(dc: HDC, chars: &[char], width: i32, ellipsis: bool) -> usize {
-    let build = |k: usize| { let mut t: String = chars[..k].iter().collect(); if ellipsis { t.push('…'); } t };
-    let (mut lo, mut hi) = (0usize, chars.len());
-    while lo < hi {
-        let mid = (lo + hi).div_ceil(2);
-        if label_width(dc, &build(mid)) <= width { lo = mid; } else { hi = mid - 1; }
-    }
-    lo
-}
-
-/// `(label under the thumbnail, takes two lines)`: `s` itself while it wraps into at most two lines, else its longest
-/// prefix that still fits with a trailing ellipsis. A single word wider than the cell is split over two lines with a
-/// hard line break (the list breaks only at spaces), with an ellipsis when even two lines are not enough.
-pub(crate) unsafe fn fit_label(dc: HDC, s: &str, width: i32, line_h: i32) -> (String, bool) {
-    let n = label_lines(dc, s, width, line_h);
-    if n == 1 {
-        if label_width(dc, s) <= width { return (s.to_string(), false); }
-        let chars: Vec<char> = s.chars().collect();
-        let k = fit_prefix(dc, &chars, width, false);
-        let rest = &chars[k..];
-        let mut t: String = chars[..k].iter().collect();
-        t.push('\n');
-        if label_width(dc, &rest.iter().collect::<String>()) <= width {
-            t.extend(rest);
-        } else {
-            let k2 = fit_prefix(dc, rest, width, true);
-            t.extend(&rest[..k2]);
-            t.push('…');
-        }
-        return (t, true);
-    }
-    if n <= 2 { return (s.to_string(), true); }
-    let chars: Vec<char> = s.chars().collect();
-    let (mut lo, mut hi) = (0usize, chars.len());
-    while lo < hi {
-        let mid = (lo + hi).div_ceil(2);
-        let mut t: String = chars[..mid].iter().collect();
-        t.push('…');
-        if label_lines(dc, &t, width, line_h) <= 2 { lo = mid; } else { hi = mid - 1; }
-    }
-    let mut t: String = chars[..lo].iter().collect();
-    t.push('…');
-    (t, true)
 }
 
 #[derive(Clone, Copy)]
