@@ -76,7 +76,7 @@ pub(super) fn start(h: HWND, dir: &Path) {
 
 pub(crate) fn ready(h: HWND, era: u32) {
     if era == dir_size_era() && !ui::searching() && !ST.with_borrow(|s| s.thumbs)
-        && auto_sizes_marker().exists() {
+        && auto_sizes_enabled() {
         calc_dir_folder_sizes(h, true, Some(AUTO_SIZE_MAX_DIRS));
     }
 }
@@ -88,7 +88,7 @@ pub(super) fn refresh(h: HWND, dir: &Path) {
     if !lock.all && lock.names.is_empty() { return; }
     let changed = std::mem::take(&mut *lock);
     drop(lock);
-    if !auto_sizes_marker().exists() { cancel_dir_sizes(); return; }
+    if !auto_sizes_enabled() { cancel_dir_sizes(); return; }
     let mut later = Vec::new();
     let mut items = Vec::new();
     ST.with_borrow(|st| {

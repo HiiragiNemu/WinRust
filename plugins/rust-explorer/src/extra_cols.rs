@@ -243,6 +243,16 @@ fn resolve_active_cols(extra: &[usize], hidden_base: &[usize], auto_avail: bool,
     cols
 }
 
+/// Enabled extra column IDs (for Sort menu: includes active auto-Length when in a media folder).
+pub(crate) fn enabled_extra() -> Vec<usize> {
+    if cfg!(test) { return Vec::new(); }
+    let active = active_cols(false);
+    [COL_CREATED, COL_LENGTH, COL_DIMENSIONS, COL_FPS, COL_BITRATE]
+        .into_iter()
+        .filter(|id| active.contains(id))
+        .collect()
+}
+
 /// Active column IDs in ListView subitem order: `[0, 1, 2, 3, 4]` on This PC, or Name + active columns in folders.
 pub(crate) fn active_cols(drives: bool) -> Vec<usize> {
     if drives || cfg!(test) {

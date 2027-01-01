@@ -128,7 +128,7 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         start_dir::append(prefs, &cur_dir());
         smart::add_menu(prefs);
         if !smart::enabled() {
-            menu::item(prefs, 47, "\u{E9D9}", tr!("rust_explorer.auto_calculate_folder_sizes"), auto_sizes_marker().exists());
+            menu::item(prefs, 47, "\u{E9D9}", tr!("rust_explorer.auto_calculate_folder_sizes"), auto_sizes_enabled());
         }
         menu::item(prefs, 49, "\u{E8B7}", tr!("rust_explorer.open_zip_files_with_the_default_app"), zip_default_app());
         menu::item(prefs, 63, "\u{E74D}", ask_delete::label(), ask_delete::on());
@@ -223,8 +223,8 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         601..=607 if !desk() => return smart::command(h, id as usize),
         46 => { calc_dir_folder_sizes(h, false, None); return; }
         47 => {
-            flip_marker(&auto_sizes_marker());
-            if auto_sizes_marker().exists() {
+            flip_auto_sizes();
+            if auto_sizes_enabled() {
                 maybe_auto_calc_folder_sizes(h, &dir);
             } else {
                 cancel_dir_sizes();

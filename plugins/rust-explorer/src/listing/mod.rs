@@ -161,7 +161,10 @@ pub(super) fn flip_marker(k: &Path) {
 /// One window, every folder a tab of it (#313).
 pub(super) fn single_marker() -> PathBuf { mixed_marker().with_file_name("single-window") }
 
-pub(super) fn auto_sizes_marker() -> PathBuf { mixed_marker().with_file_name("auto-folder-sizes") }
+/// "Auto-calculate folder sizes" (lazy background walk): ON by default unless opted out via `auto-folder-sizes-off`.
+pub(super) fn auto_sizes_off_marker() -> PathBuf { mixed_marker().with_file_name("auto-folder-sizes-off") }
+pub(crate) fn auto_sizes_enabled() -> bool { !auto_sizes_off_marker().exists() }
+pub(crate) fn flip_auto_sizes() { flip_marker(&auto_sizes_off_marker()); }
 
 pub(super) fn mixed_marker() -> PathBuf { PathBuf::from(env::var_os("APPDATA").unwrap_or_default()).join("rust-explorer").join("folders-mixed") }
 

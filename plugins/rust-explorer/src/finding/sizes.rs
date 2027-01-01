@@ -22,7 +22,7 @@ pub(crate) fn cancel_dir_sizes() {
     smart::clear_previews();
 }
 
-pub(crate) const AUTO_SIZE_MAX_DIRS: usize = 5_000;
+pub(crate) const AUTO_SIZE_MAX_DIRS: usize = 25_000;
 pub(super) const MAX_QUEUED_CHUNKS: usize = 128;
 
 pub(crate) fn everything_sizes_enabled() -> bool {

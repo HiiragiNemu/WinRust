@@ -1,6 +1,6 @@
 //! rust-explorer: formatting, reading, diffing, and refreshing folder rows.
 
-use super::{auto_sizes_marker, group_by, pictures, sort_and_regroup, sort_rows};
+use super::{auto_sizes_enabled, group_by, pictures, sort_and_regroup, sort_rows};
 use crate::*;
 
 /// A Shift-click moves the focus but leaves the start of the range on the last plain click.
@@ -278,7 +278,7 @@ pub(crate) fn maybe_auto_calc_folder_sizes(h: HWND, dir: &Path) {
         && super::poll::network_path(dir, ui::known_local_drive) == Some(false);
     let by_size = SORT_COL.load(Relaxed) == 3;
     if should_auto_calc_folder_sizes(
-        journal || by_size || auto_sizes_marker().exists(),
+        journal || by_size || auto_sizes_enabled(),
         thumbs,
         minimized,
         ui::searching(),
