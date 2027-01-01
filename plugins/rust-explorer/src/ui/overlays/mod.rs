@@ -3,6 +3,8 @@
 use super::*;
 
 pub(crate) mod checks;
+mod expanded_label;
+pub(crate) use expanded_label::{draw_expanded_selected_label, invalidate_expanded_label};
 
 /// `NMLVCUSTOMDRAW.dwItemType` constants from Win32 `commctrl.h`.
 pub(crate) const LVCDI_ITEM: u32 = 0x0000_0000;
@@ -340,6 +342,7 @@ pub(crate) unsafe fn icon_list_draw(cd: &NMLVCUSTOMDRAW) -> LRESULT {
             draw_link_arrows_for(list, cd.nmcd.hdc, cr, clip, false, &items);
             if !desk() && type_badges::on() { type_badges::draw_for(list, cd.nmcd.hdc, cr, clip, &items); }
             checks::draw_for(list, cd.nmcd.hdc, cr, clip, &items);
+            draw_expanded_selected_label(list, cd.nmcd.hdc, cr, clip, false);
             if let Some(mr) = marquee_rect_for(list) { draw_marquee(cd.nmcd.hdc, cr, mr); }
             CDRF_DODEFAULT as isize
         }

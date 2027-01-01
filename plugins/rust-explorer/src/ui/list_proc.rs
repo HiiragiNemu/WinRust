@@ -42,8 +42,9 @@ unsafe fn wheel_in_drag(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
 /// Column header, drawn by hand: bar colour, white / dim title, a sort arrow on the sorted column. The header reports its
 /// custom draw to its parent, the list, so the hook sits on the list.
 pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
-    if matches!(m, WM_SIZE | WM_VSCROLL | LVM_SCROLL | LVM_SETGROUPINFO | LVM_SETGROUPMETRICS | LVM_INSERTGROUP | LVM_REMOVEGROUP | LVM_REMOVEALLGROUPS | LVM_DELETEALLITEMS | LVM_SETVIEW) {
+    if matches!(m, WM_SIZE | WM_VSCROLL | WM_HSCROLL | WM_MOUSEWHEEL | LVM_SCROLL | LVM_SETGROUPINFO | LVM_SETGROUPMETRICS | LVM_INSERTGROUP | LVM_REMOVEGROUP | LVM_REMOVEALLGROUPS | LVM_DELETEALLITEMS | LVM_SETVIEW) {
         invalidate_heading_cache();
+        invalidate_expanded_label(h);
     }
     if m == WM_SIZE && viewmode::compact_icon() {
         let result = DefSubclassProc(h, m, wp, lp);
@@ -57,6 +58,7 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
             reset_hover();
             reset_empty_click();
             invalidate_heading_cache();
+            invalidate_expanded_label(h);
             if marquee_active(h) { finish_margin_drag(h, true, None); }
         }
         let result = DefSubclassProc(h, m, wp, lp);
@@ -241,7 +243,13 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
         redraw_row(h, ROWHOT.replace(-1));
         let old_hb = HDRHOT.replace(-1);
         if old_hb != -1 { invalidate_heading(h, old_hb); }
-    } else if m == WM_SETFOCUS || m == WM_KILLFOCUS {
+    } else if m == WM_KILLFOCUS {
+        if !desk() && crate::sh::menu_active_for(GetParent(h) as _) {
+            return 0; // off-thread Shell menu host took focus temporarily: preserve expanded thumbnail label and highlight
+        }
+        invalidate_expanded_label(h);
+        InvalidateRect(h, ptr::null(), 0); // the selection is accent-coloured only while the list has the focus
+    } else if m == WM_SETFOCUS {
         InvalidateRect(h, ptr::null(), 0); // the selection is accent-coloured only while the list has the focus
     }
     if m == WM_NOTIFY {
