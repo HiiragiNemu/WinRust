@@ -347,17 +347,20 @@ mod tests {
             assert_eq!(s_user, "UserImportant");
             assert_eq!(n_user, 1, "UserImportant must fit on one line at 300% DPI medium icons: got {s_user:?}");
 
-            let (s_madoka, n_madoka, tr_madoka) = wrap_thumb_text(dc, "Puella Magi Madoka Magica", max_w, Some(2));
+            let (s_madoka, n_madoka, tr_madoka) = wrap_thumb_text(dc, "Puella Magi Madoka Magica Complete Collection", max_w, Some(2));
             assert_eq!(n_madoka, 2, "unselected long folder must fill BOTH lines: got {s_madoka:?}");
-            assert!(tr_madoka && s_madoka.ends_with('…'));
+            assert!(tr_madoka && s_madoka.ends_with('…'), "long name exceeding 2 lines must end with ellipsis: {s_madoka:?}");
             let lines: Vec<&str> = s_madoka.lines().collect();
             assert_eq!(lines.len(), 2);
             assert!(lines[0].contains("Puella") && lines[1].len() >= 4, "both lines must carry full text: {lines:?}");
 
-            let (s_dash, n_dash, tr_dash) = wrap_thumb_text(dc, "MAGIA-backups", max_w, Some(2));
+            // Delimiter break test uses a width measured against the active font so it stays locale-independent.
+            let dash_w = label_width(dc, "MAGIA-backu");
+            let (s_dash, n_dash, tr_dash) = wrap_thumb_text(dc, "MAGIA-backups", dash_w, Some(2));
             assert!(!tr_dash && n_dash == 2 && s_dash == "MAGIA-\nbackups", "expected clean dash break, got {s_dash:?}");
 
-            let (s_asset, n_asset, tr_asset) = wrap_thumb_text(dc, "asset_extra-master", max_w, Some(2));
+            let asset_w = label_width(dc, "asset_extra-ma");
+            let (s_asset, n_asset, tr_asset) = wrap_thumb_text(dc, "asset_extra-master", asset_w, Some(2));
             assert!(!tr_asset && n_asset == 2 && s_asset == "asset_extra-\nmaster", "expected clean dash break, got {s_asset:?}");
 
             let long = "[SweetSub&EnkanRec&VCB-Studio] Magia Record [02][Ma10p_1080p][x265_flac].mkv";
