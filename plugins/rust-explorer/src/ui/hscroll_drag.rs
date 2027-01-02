@@ -11,10 +11,10 @@
 use super::*;
 use windows_sys::Win32::UI::{
     Controls::LVM_SCROLL,
-    Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_LBUTTON},
+    Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_LBUTTON, VK_RBUTTON},
     WindowsAndMessaging::{
-        GetCursorPos, GetScrollBarInfo, GetScrollInfo, HTHSCROLL, OBJID_HSCROLL, SB_HORZ,
-        SCROLLBARINFO, SCROLLINFO, SIF_ALL, SIF_POS,
+        GetCursorPos, GetScrollBarInfo, GetScrollInfo, GetSystemMetrics, HTHSCROLL, OBJID_HSCROLL,
+        SB_HORZ, SCROLLBARINFO, SCROLLINFO, SIF_ALL, SIF_POS, SM_SWAPBUTTON,
     },
 };
 
@@ -139,7 +139,8 @@ pub(crate) unsafe fn on_mouse_move(h: HWND) -> bool {
     let Some(drag) = HSCROLL_DRAG.get().filter(|d| d.hwnd == h as isize) else {
         return false;
     };
-    if GetKeyState(VK_LBUTTON as i32) >= 0 {
+    let primary_vk = if GetSystemMetrics(SM_SWAPBUTTON) != 0 { VK_RBUTTON } else { VK_LBUTTON };
+    if GetKeyState(primary_vk as i32) >= 0 {
         end_drag(h, true);
         return true;
     }

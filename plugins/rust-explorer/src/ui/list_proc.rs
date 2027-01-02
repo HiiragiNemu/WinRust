@@ -90,7 +90,7 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
     if m == WM_NCLBUTTONDOWN && hscroll::on_nc_lbutton_down(h, wp, lp) { return 0; }
     if m == WM_MOUSEMOVE && hscroll::on_mouse_move(h) { return 0; }
     if matches!(m, WM_LBUTTONUP | WM_CAPTURECHANGED | WM_CANCELMODE | WM_DESTROY)
-        && hscroll::end_drag(h, m == WM_LBUTTONUP)
+        && hscroll::end_drag(h, matches!(m, WM_LBUTTONUP | WM_CANCELMODE))
         && m != WM_DESTROY { return 0; }
     if m == WM_HSCROLL {
         let res = DefSubclassProc(h, m, wp, lp);
