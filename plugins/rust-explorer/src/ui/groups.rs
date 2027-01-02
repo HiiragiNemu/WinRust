@@ -358,6 +358,9 @@ pub(crate) unsafe fn grouped_icons_draw(lp: LPARAM) -> LRESULT {
         CDDS_ITEMPREPAINT => {
             if cd.dwItemType == overlays::LVCDI_ITEM {
                 overlays::record_painted_item(list, cd.nmcd.hdc, cd.nmcd.dwItemSpec);
+                if let Some(res) = overlays::thumb_card::draw_thumb_item(list, cd, true) {
+                    return res;
+                }
                 if cd.nmcd.uItemState & CDIS_FOCUS != 0 && SendMessageW(list, LVM_GETVIEW, 0, 0) as u32 == LV_VIEW_ICON {
                     // A focused label can grow past the next heading. Limit both the backing and the native
                     // paint to this group, keeping the usual wrapped text and the full item name (#4359).
@@ -403,7 +406,9 @@ pub(crate) unsafe fn grouped_icons_draw(lp: LPARAM) -> LRESULT {
                 let is_hot = hot == b as isize;
                 draw_group_heading(dc, full_band, &title, folded, is_hot, is_hot && chev_hot, group_heading_geom(full_band, 0, 0));
             }
-            overlays::fade_cut_labels(list, dc, clip, &items);
+            if SendMessageW(list, LVM_GETVIEW, 0, 0) as u32 != LV_VIEW_ICON {
+                overlays::fade_cut_labels(list, dc, clip, &items);
+            }
             overlays::draw_link_arrows_for(list, dc, cr, clip, false, &items);
             if !desk() && type_badges::on() { type_badges::draw_for(list, dc, cr, clip, &items); }
             checks::draw_for(list, dc, cr, clip, &items);

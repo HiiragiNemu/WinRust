@@ -47,12 +47,13 @@ pub(crate) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
                             else if r.hdr { if it.iSubItem == 0 { r.name[1..].to_string() } else { String::new() } }
                             else { match it.iSubItem { 0 if *thumbs && !viewmode::compact_icon() => {
                                 let full = display_label(&r.name, false, full_paths, r.dir);
-                                // Selected thumbnails expand to show the complete filename without 2-line truncation;
-                                // unselected items stay compact at 2 lines so long unspaced names never overflow cells.
-                                let expanded = (it.state & LVIS_SELECTED != 0)
-                                    || SendMessageW(list, LVM_GETITEMSTATE, i, LVIS_SELECTED as isize) != 0;
+                                // Only the focused selected thumbnail expands to show the complete filename
+                                // (matching `draw_expanded_selected_label`); unselected items stay compact at 2 lines.
+                                let cur = SendMessageW(list, LVM_GETITEMSTATE, i, (LVIS_SELECTED | LVIS_FOCUSED) as isize) as u32;
+                                let both = LVIS_SELECTED | LVIS_FOCUSED;
+                                let expanded = (cur & both) == both || (it.state & both) == both;
                                 if expanded {
-                                    full
+                                    ui::thumb_expanded_label(list, &full)
                                 } else {
                                     if labels.len() != n { labels.resize(n, String::new()); }
                                     if labels[i].is_empty() { labels[i] = ui::thumb_label(list, &full); }
@@ -403,7 +404,11 @@ mod tests {
             put(list, LVM_SETITEMSTATE, 0, &sel as *const _ as isize);
 
             let expanded = query_text(0);
-            assert_eq!(expanded, want, "selected thumbnail must expose full untruncated display name");
+            assert!(!expanded.ends_with('…'), "selected thumbnail must not truncate with ellipsis, got {expanded:?}");
+            let rejoined: String = expanded.lines().collect::<Vec<_>>().join("");
+            let want_flat: String = want.chars().filter(|c| !c.is_whitespace()).collect();
+            let got_flat: String = rejoined.chars().filter(|c| !c.is_whitespace()).collect();
+            assert_eq!(got_flat, want_flat, "selected thumbnail must expose every character of full display name");
 
             // While our off-thread Shell context menu host holds focus for `host`, WM_KILLFOCUS is suppressed on `list`.
             sh::set_test_menu_owner(host as _);
