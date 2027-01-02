@@ -567,3 +567,5 @@
 "rust_explorer.size_all_columns_to_fit" = "調整全部欄位以符合內容"
 "rust_explorer.fit_columns_to_window" = "恢復符合視窗寬度（無橫向捲軸）"
 "rust_explorer.reset_column_order" = "重設欄位順序"
+"rust_explorer.media_bitrate" = "{} kbps"
+"rust_explorer.media_sample_rate" = "{} kHz"

@@ -29,7 +29,7 @@ fn apply_sort_in_place(h: HWND, dir: &Path, searching: bool, col: usize, asc: bo
         folders::remember_sort(h, dir);
         relist(h);
         if col == 3 { calc_dir_folder_sizes(h, true, None); }
-        if col == sort_extra::DURATION_COL { sort_extra::ensure_durations(h); }
+        if matches!(col, 6..=9) { media_props::ensure_for_sort(h); }
     } else {
         sort_column(h, ST.with_borrow(|st| st.list), col, asc);
     }

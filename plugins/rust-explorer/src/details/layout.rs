@@ -76,9 +76,9 @@ pub(super) unsafe fn geo_for(h: HWND, cr: RECT, info: &Info) -> Geo {
     let pic_w = ((avail / step).max(1) * step).min(avail);
     let pic_h = (pic_w * 3 / 4).min(sc(PIC_H_DIP));
     let shown = if info.pic {
-        shown_preview(h, &info.path, pic_w.max(pic_h), info.stamp, true)
+        shown_preview(h, &info.path, pic_w.max(pic_h), info.stamp, true, info.can_meta)
     } else if info.can_meta {
-        shown_preview(h, &info.path, 0, info.stamp, false)
+        shown_preview(h, &info.path, 0, info.stamp, false, true)
     } else {
         Shown::Failed
     };

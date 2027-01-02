@@ -49,7 +49,20 @@ fn drag_resize_plan(
         (next, !already_fitted)
     } else {
         let vis_from: Vec<i32> = order.iter().map(|&s| from[s]).collect();
-        let vis_mins: Vec<i32> = order.iter().map(|&s| drag_mins[s]).collect();
+        // When widening, respect each right-hand neighbor's measured content minimum (matching `right_slack`)
+        // so dragging a column wider never crushes Date modified / Type / Size below readable text;
+        // the dragged column itself may still be narrowed intentionally down to `drag_mins`.
+        let vis_mins: Vec<i32> = order
+            .iter()
+            .enumerate()
+            .map(|(vp, &s)| {
+                if vp > vis_pos {
+                    content_mins.get(s).copied().unwrap_or(drag_mins[s]).max(drag_mins[s])
+                } else {
+                    drag_mins[s]
+                }
+            })
+            .collect();
         let vis_next = resized_dyn(&vis_from, &vis_mins, vis_pos, target).unwrap_or(vis_from);
         let mut out = from.to_vec();
         for (&sub, w) in order.iter().zip(vis_next) { out[sub] = w; }
@@ -233,6 +246,11 @@ mod tests {
         let (narrow, exp2) = drag_resize_plan(&from, &order, &content_mins, &drag_mins, 0, 340, false);
         assert!(!exp2);
         assert_eq!(narrow, vec![340, 200, 100, 90]);
+        // Widening within total right slack must stop squeezing each right column at its content minimum
+        // (never crush Date modified from 200 to 120 when its content minimum is 140).
+        let (squeezed, exp3) = drag_resize_plan(&[400, 200, 150], &[0, 1, 2], &[200, 140, 100], &[60, 36, 36], 0, 480, false);
+        assert!(!exp3);
+        assert_eq!(squeezed, vec![480, 140, 130]);
     }
 
     #[test]

@@ -567,3 +567,5 @@
 "rust_explorer.size_all_columns_to_fit" = "Выровнять все столбцы по ширине содержимого"
 "rust_explorer.fit_columns_to_window" = "Подогнать столбцы под ширину окна"
 "rust_explorer.reset_column_order" = "Сбросить порядок столбцов"
+"rust_explorer.media_bitrate" = "{} кбит/с"
+"rust_explorer.media_sample_rate" = "{} кГц"

@@ -70,7 +70,7 @@ pub(crate) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
                                     3 => size_text(r.size),
                                     4 => crate::availability::text(r.avail).to_string(),
                                     _ => {
-                                        let row = extra_cols::CellRow { dir, row_idx: i, name: &r.name, is_dir: r.dir, size: r.size, time: r.shown_time(), avail: r.avail };
+                                        let row = extra_cols::CellRow { dir, row_idx: i, name: &r.name, is_dir: r.dir, size: r.size, time: r.shown_time(), avail: r.avail, duration: r.duration };
                                         extra_cols::cell_text(h as isize, &row, cid, None)
                                     }
                                 }

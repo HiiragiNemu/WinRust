@@ -568,3 +568,5 @@
 "rust_explorer.size_all_columns_to_fit" = "Tüm sütunları içeriğe sığdır"
 "rust_explorer.fit_columns_to_window" = "Sütunları pencereye sığdır"
 "rust_explorer.reset_column_order" = "Sütun sırasını sıfırla"
+"rust_explorer.media_bitrate" = "{} kbps"
+"rust_explorer.media_sample_rate" = "{} kHz"

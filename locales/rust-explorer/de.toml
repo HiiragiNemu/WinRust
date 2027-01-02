@@ -567,3 +567,5 @@
 "rust_explorer.size_all_columns_to_fit" = "Alle Spalten an Inhalt anpassen"
 "rust_explorer.fit_columns_to_window" = "Spalten an Fensterbreite anpassen"
 "rust_explorer.reset_column_order" = "Spaltenreihenfolge zurücksetzen"
+"rust_explorer.media_bitrate" = "{} kBit/s"
+"rust_explorer.media_sample_rate" = "{} kHz"

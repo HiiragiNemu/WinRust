@@ -187,7 +187,7 @@ unsafe fn measure_columns_mode(list: HWND, keep: bool, preserve_temp_fit: bool, 
     let days = days_now(); // one "today" for every row measured
     for k in 0..rest_len {
         let sample = crate::extra_cols::sample_text(active[k + 1]);
-        if !sample.is_empty() { fit(k, sample); }
+        if !sample.is_empty() { fit(k, &sample); }
     }
     let type_samples = ST.with_borrow(|st| {
         if !drives {
@@ -289,7 +289,7 @@ pub(crate) unsafe fn auto_fit_column(list: HWND, sub: usize) {
     }
     let days = days_now();
     let sample = crate::extra_cols::sample_text(cid);
-    if !sample.is_empty() { w_fit = w_fit.max(cell_width(dc, sample, sc(CELL_RIGHT))); }
+    if !sample.is_empty() { w_fit = w_fit.max(cell_width(dc, &sample, sc(CELL_RIGHT))); }
     let type_samples: Vec<(String, bool)> = ST.with_borrow(|st| {
         let mut types = Vec::new();
         for (idx, r) in st.rows.iter().filter(|r| !r.hdr).take(2000).enumerate() {
@@ -299,7 +299,7 @@ pub(crate) unsafe fn auto_fit_column(list: HWND, sub: usize) {
                 3 => if drives { drive_text(&r.name, 3) } else if r.size != SIZE_UNKNOWN { size_text(r.size) } else { String::new() },
                 4 => crate::availability::text(r.avail).to_string(),
                 _ => {
-                    let row = crate::extra_cols::CellRow { dir: &st.dir, row_idx: idx, name: &r.name, is_dir: r.dir, size: r.size, time: r.shown_time(), avail: r.avail };
+                    let row = crate::extra_cols::CellRow { dir: &st.dir, row_idx: idx, name: &r.name, is_dir: r.dir, size: r.size, time: r.shown_time(), avail: r.avail, duration: r.duration };
                     crate::extra_cols::cell_text(0, &row, cid, Some(&days))
                 }
             };

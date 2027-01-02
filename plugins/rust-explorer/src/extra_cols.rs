@@ -53,6 +53,7 @@ pub(crate) struct CellRow<'a> {
     pub(crate) size: u64,
     pub(crate) time: u64,
     pub(crate) avail: u8,
+    pub(crate) duration: Option<u64>,
 }
 
 fn config_file() -> PathBuf { crate::place_file().with_file_name("columns.txt") }
@@ -318,19 +319,20 @@ pub(crate) fn default_width_dip(col_id: usize) -> i32 {
     }
 }
 
-/// Representative width sample string so columns are wide enough even before async metadata finishes loading.
-pub(crate) fn sample_text(col_id: usize) -> &'static str {
+/// Representative localized width sample string so columns are wide enough even before async metadata finishes loading.
+pub(crate) fn sample_text(col_id: usize) -> String {
     match col_id {
-        COL_CREATED => "2026-12-28 23:59",
-        COL_LENGTH => "00:00:00",
-        COL_DIMENSIONS => "3840 × 2160",
-        COL_FPS => "60.00 fps",
-        COL_BITRATE => "99999 kbps",
-        _ => "",
+        COL_CREATED => "2026-12-28 23:59".to_string(),
+        COL_LENGTH => "00:00:00".to_string(),
+        COL_DIMENSIONS => media_props::format_dims(3840, 2160),
+        COL_FPS => media_props::format_fps(60_000),
+        COL_BITRATE => media_props::format_bitrate(99_999_000),
+        _ => String::new(),
     }
 }
 
-/// Formats the cell text for extra column `col_id` (`5..=9`). Queues async metadata loading if not cached yet.
+/// Formats the cell text for extra column `col_id` (`5..=9`). Uses `Row.duration` first for Length
+/// and queues async metadata loading if not cached yet.
 pub(crate) fn cell_text(main_hwnd: isize, row: &CellRow<'_>, col_id: usize, days: Option<&ui::Days>) -> String {
     let full = exact::row_path(row.dir, row.name);
     if col_id == COL_CREATED {
@@ -343,19 +345,25 @@ pub(crate) fn cell_text(main_hwnd: isize, row: &CellRow<'_>, col_id: usize, days
         };
     }
     if row.is_dir || row.size == crate::SIZE_UNKNOWN { return String::new(); }
+    if col_id == COL_LENGTH
+        && let Some(dur) = row.duration.filter(|&d| d > 0) {
+        return media_props::format_duration(dur);
+    }
     if let Some(meta) = media_props::get_cached(&full, row.size, row.time) {
         return match col_id {
             COL_DIMENSIONS => meta.dims().map_or_else(String::new, |(w, h)| media_props::format_dims(w, h)),
             COL_LENGTH => meta.duration_100ns.filter(|&d| d > 0).map_or_else(String::new, media_props::format_duration),
-            COL_FPS => meta.fps_milli.filter(|&f| f > 0).map_or_else(String::new, media_props::format_fps_short),
+            COL_FPS => meta.fps_milli.filter(|&f| f > 0).map_or_else(String::new, media_props::format_fps),
             COL_BITRATE => meta.effective_total_bitrate().map_or_else(String::new, media_props::format_bitrate),
             _ => String::new(),
         };
     }
     if main_hwnd != 0
+        && row.avail != crate::availability::ONLINE
         && media_props::is_media_file(&full)
         && crate::zipx::split_zip(row.dir).is_none()
-        && !row.dir.starts_with(crate::sh::PORTABLE)
+        && !crate::sh::is_portable(&row.dir.to_path_buf())
+        && !row.dir.to_string_lossy().starts_with(r"\\")
     {
         media_props::request_async(main_hwnd, row.row_idx, full, row.size, row.time);
     }
@@ -669,9 +677,11 @@ mod tests {
     #[test]
     fn cell_text_does_not_reborrow_st_when_called_from_getdispinfo() {
         ST.with_borrow_mut(|_guard| {
-            let mtp_row = CellRow { dir: Path::new(r"Portable devices\Phone\Music"), row_idx: 0, name: "song.flac", is_dir: false, size: 12_345, time: 99, avail: 0 };
+            let row = CellRow { dir: Path::new(r"C:\Videos"), row_idx: 0, name: "clip.mp4", is_dir: false, size: 12_345, time: 99, avail: 0, duration: Some(90 * 10_000_000) };
+            assert_eq!(cell_text(0, &row, COL_LENGTH, None), "00:01:30");
+            let mtp_row = CellRow { dir: Path::new(r"Portable devices\Phone\Music"), row_idx: 0, name: "song.flac", is_dir: false, size: 12_345, time: 99, avail: 0, duration: None };
             assert_eq!(cell_text(1, &mtp_row, COL_LENGTH, None), "");
-            let zip_row = CellRow { dir: Path::new(r"C:\archive.zip\sub"), row_idx: 0, name: "clip.mp4", is_dir: false, size: 12_345, time: 99, avail: 0 };
+            let zip_row = CellRow { dir: Path::new(r"C:\archive.zip\sub"), row_idx: 0, name: "clip.mp4", is_dir: false, size: 12_345, time: 99, avail: 0, duration: None };
             assert_eq!(cell_text(1, &zip_row, COL_FPS, None), "");
         });
     }

@@ -524,3 +524,5 @@
 "rust_explorer.size_all_columns_to_fit" = "Sesuaikan semua kolom"
 "rust_explorer.fit_columns_to_window" = "Sesuaikan kolom ke jendela"
 "rust_explorer.reset_column_order" = "Atur ulang urutan kolom"
+"rust_explorer.media_bitrate" = "{} kbps"
+"rust_explorer.media_sample_rate" = "{} kHz"

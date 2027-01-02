@@ -222,9 +222,9 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
                 let st = c.try_borrow().ok()?;
                 let r = st.rows.get(i)?;
                 let fetch = (r.icon < 0 && !r.hdr).then(|| (st.dir.clone(), r.name.clone(), r.dir));
-                Some((st.dir.clone(), r.name.clone(), r.dir, r.shown_time(), r.size, r.avail, r.icon, r.hdr, fetch))
+                Some((st.dir.clone(), r.name.clone(), r.dir, r.shown_time(), r.size, r.avail, r.duration, r.icon, r.hdr, fetch))
             });
-            let Some((dir, name, is_dir, time, size, avail, mut icon, hdr, fetch)) = row else { return CDRF_DODEFAULT as isize };
+            let Some((dir, name, is_dir, time, size, avail, duration, mut icon, hdr, fetch)) = row else { return CDRF_DODEFAULT as isize };
             if let Some((fdir_p, fname, fdir)) = fetch {
                 icon = icon_soon(GetParent(list), &fdir_p, i, &fname, fdir);
             }
@@ -289,7 +289,7 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             }
             SelectObject(dc, f_det as HFONT);
             let dim = clipcue::ink(if sel { mix(pal().dim, pal().text, 0.45) } else { pal().dim }, card, clip);
-            let cell_row = crate::extra_cols::CellRow { dir: &dir, row_idx: i, name: &name, is_dir, size, time, avail };
+            let cell_row = crate::extra_cols::CellRow { dir: &dir, row_idx: i, name: &name, is_dir, size, time, avail, duration };
             draw_detail_cells(dc, GetParent(list) as isize, drives, &cell_row, r, pill, card, dim, &cw, &cols, &order[..ncols], &vx);
             SelectObject(dc, of);
             CDRF_SKIPDEFAULT as isize

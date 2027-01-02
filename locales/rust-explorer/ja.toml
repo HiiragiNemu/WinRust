@@ -568,3 +568,5 @@
 "rust_explorer.size_all_columns_to_fit" = "すべての列のサイズを内容に合わせる"
 "rust_explorer.fit_columns_to_window" = "ウィンドウ幅に合わせる"
 "rust_explorer.reset_column_order" = "列の順序をリセット"
+"rust_explorer.media_bitrate" = "{} kbps"
+"rust_explorer.media_sample_rate" = "{} kHz"

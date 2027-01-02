@@ -567,3 +567,5 @@
 "rust_explorer.size_all_columns_to_fit" = "Ajustar todas las columnas"
 "rust_explorer.fit_columns_to_window" = "Ajustar columnas a la ventana"
 "rust_explorer.reset_column_order" = "Restablecer orden de columnas"
+"rust_explorer.media_bitrate" = "{} kbps"
+"rust_explorer.media_sample_rate" = "{} kHz"

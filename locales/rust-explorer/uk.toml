@@ -568,3 +568,5 @@
 "rust_explorer.size_all_columns_to_fit" = "Підігнати ширину всіх стовпців"
 "rust_explorer.fit_columns_to_window" = "Підігнати стовпці під вікно"
 "rust_explorer.reset_column_order" = "Скинути порядок стовпців"
+"rust_explorer.media_bitrate" = "{} кбіт/с"
+"rust_explorer.media_sample_rate" = "{} кГц"

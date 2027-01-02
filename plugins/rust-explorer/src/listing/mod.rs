@@ -107,28 +107,14 @@ pub(crate) fn sort_rows_in(dir: Option<&Path>, rows: &mut [Row], col: usize, asc
                 .and_then(|m| m.duration_100ns)
                 .unwrap_or(0)
         }),
-        7 => if let Some(d) = dir {
+        7..=9 => if let Some(d) = dir {
             sort_by(rows, asc, |r| {
                 if r.dir || r.size == SIZE_UNKNOWN { return 0u64; }
-                media_props::get_cached(&exact::row_path(d, &r.name), r.size, r.shown_time())
-                    .and_then(|m| m.dims())
-                    .map_or(0, |(w, h)| w as u64 * h as u64)
-            });
-        },
-        8 => if let Some(d) = dir {
-            sort_by(rows, asc, |r| {
-                if r.dir || r.size == SIZE_UNKNOWN { return 0u32; }
-                media_props::get_cached(&exact::row_path(d, &r.name), r.size, r.shown_time())
-                    .and_then(|m| m.fps_milli)
-                    .unwrap_or(0)
-            });
-        },
-        9 => if let Some(d) = dir {
-            sort_by(rows, asc, |r| {
-                if r.dir || r.size == SIZE_UNKNOWN { return 0u32; }
-                media_props::get_cached(&exact::row_path(d, &r.name), r.size, r.shown_time())
-                    .and_then(|m| m.effective_total_bitrate())
-                    .unwrap_or(0)
+                media_props::get_cached(&exact::row_path(d, &r.name), r.size, r.shown_time()).map_or(0, |m| match col {
+                    7 => m.dims().map_or(0, |(w, h)| w as u64 * h as u64),
+                    8 => m.fps_milli.unwrap_or(0) as u64,
+                    _ => m.effective_total_bitrate().unwrap_or(0) as u64,
+                })
             });
         },
         _ => {}

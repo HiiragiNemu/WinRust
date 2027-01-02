@@ -567,3 +567,5 @@
 "rust_explorer.size_all_columns_to_fit" = "모든 열 크기 자동 맞춤"
 "rust_explorer.fit_columns_to_window" = "창 너비에 열 맞추기"
 "rust_explorer.reset_column_order" = "열 순서 초기화"
+"rust_explorer.media_bitrate" = "{} kbps"
+"rust_explorer.media_sample_rate" = "{} kHz"

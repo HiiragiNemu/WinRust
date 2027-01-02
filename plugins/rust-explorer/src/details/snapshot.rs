@@ -117,11 +117,12 @@ pub(super) fn snapshot() -> Info {
         }
         let path = exact::row_path(&dir, name);
         let display = title_of(name, *is_dir);
-        let local = !in_zip() && !sh::is_portable(&dir) && !is_special_row(name) && !path.to_string_lossy().starts_with(r"\\");
-        // pictures, icons, and videos show their own preview; never decode virtual (zip / portable) entries
-        let pic = !icons_only::on() && !*is_dir && local && has_visual_preview(&path);
+        let real_fs = !in_zip() && !sh::is_portable(&dir) && !is_special_row(name);
+        let can_meta = real_fs && !path.to_string_lossy().starts_with(r"\\");
+        // pictures, icons, and videos show their own preview (including on UNC shares); never decode virtual (zip / portable) entries
+        let pic = !icons_only::on() && !*is_dir && real_fs && has_visual_preview(&path);
         let stamp = (*size, *time);
-        let meta = if local { preview_meta(&path, stamp) } else { None };
+        let meta = if can_meta { preview_meta(&path, stamp) } else { None };
         let mut fields = vec![Field { cap: type_label(), val: type_text(name, *is_dir) }];
         if let Some((w, h)) = preview_dims(&path, stamp) {
             fields.push(Field { cap: resolution_label(), val: media_props::format_dims(w, h) });
@@ -164,7 +165,7 @@ pub(super) fn snapshot() -> Info {
         }
         fields.push(Field { cap: location_label(), val: location_of(&path) });
         let created_ticks = meta.as_ref().and_then(|m| m.created)
-            .or_else(|| if local { let c = media_props::created_of(&path, false); (c > 0).then_some(c) } else { None });
+            .or_else(|| if can_meta { let c = media_props::created_of(&path, false); (c > 0).then_some(c) } else { None });
         if let Some(ct) = created_ticks {
             let cs = date_text(ct);
             if !cs.is_empty() { fields.push(Field { cap: created_label(), val: cs }); }
@@ -178,7 +179,7 @@ pub(super) fn snapshot() -> Info {
             icon: if *icon >= 0 { *icon } else { info_icon(&path, *is_dir) },
             can_props: !is_special_row(name) && !in_zip() && !sh::is_portable(&dir),
             pic,
-            can_meta: local,
+            can_meta,
             stamp,
         };
     }

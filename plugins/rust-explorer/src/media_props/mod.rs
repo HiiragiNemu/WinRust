@@ -1,8 +1,11 @@
-//! Async Windows Shell `IPropertyStore` media metadata reader + shared cache for both
-//! the right-hand Details pane and Details-view extra columns (Dimensions, Length, FPS, Bitrate, Created).
+//! Async Windows Shell `IPropertyStore` media metadata reader + shared cache for the Details pane,
+//! Details-view extra columns (Dimensions, Length, FPS, Bitrate, Created), and media-column sorting.
 //! Never runs COM property extraction on the UI thread and skips OneDrive cloud-only files (`0x0044_0000`).
 
-use std::{os::windows::fs::MetadataExt, path::Path};
+use std::{
+    os::windows::{ffi::OsStrExt, fs::MetadataExt},
+    path::Path,
+};
 use windows::{
     Win32::{
         Foundation::{FILETIME, PROPERTYKEY},
@@ -25,11 +28,12 @@ use windows::{
 
 mod cache;
 mod format;
-pub(crate) use cache::{created_of, drain, get_cached, get_or_read, note_created, request_async};
+mod worker;
+pub(crate) use cache::{created_of, get_cached, get_or_read, note_created};
 pub(crate) use format::{
     format_audio_summary, format_bitrate, format_dims, format_duration, format_fps,
-    format_fps_short,
 };
+pub(crate) use worker::{drain, ensure_for_sort, request_async};
 
 const PKEY_MEDIA_DURATION: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0x64440490_4c8b_11d1_8b70_080036b11a03),
@@ -142,7 +146,8 @@ pub(crate) fn is_video(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
         matches!(
             e.to_ascii_lowercase().as_str(),
-            "mp4" | "mkv" | "mov" | "avi" | "wmv" | "webm" | "m4v" | "mpg" | "mpeg" | "ts" | "m2ts" | "flv" | "3gp" | "ogv" | "asf"
+            "mp4" | "mkv" | "mov" | "avi" | "wmv" | "webm" | "m4v" | "mpg" | "mpeg"
+                | "ts" | "m2ts" | "flv" | "3gp" | "ogv" | "asf" | "vob"
         )
     })
 }
@@ -156,11 +161,33 @@ pub(crate) fn is_audio(path: &Path) -> bool {
     })
 }
 
+/// Video and audio extensions whose Windows Shell property store can expose duration / bitrate.
+pub(crate) fn is_duration_media(path: &Path) -> bool {
+    is_video(path) || is_audio(path)
+}
+
 pub(crate) fn is_media_file(path: &Path) -> bool {
-    is_video(path)
-        || is_audio(path)
+    is_duration_media(path)
         || crate::is_pic(path)
         || path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("ico"))
+}
+
+/// True when `path` is a dehydrated cloud placeholder (`FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`).
+pub(crate) fn is_cloud_placeholder(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| (m.file_attributes() & 0x0044_0000) != 0)
+}
+
+/// Encodes an absolute local path to NUL-terminated UTF-16 without lossy replacement; rejects interior NULs.
+pub(crate) fn path_wide(path: &Path) -> Option<Vec<u16>> {
+    if !path.is_absolute() {
+        return None;
+    }
+    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    if wide.contains(&0) {
+        return None;
+    }
+    wide.push(0);
+    Some(wide)
 }
 
 fn pv_u32(pv: &PROPVARIANT) -> Option<u32> {
@@ -195,6 +222,9 @@ fn get_val(store: &IPropertyStore, key: &PROPERTYKEY) -> Option<PROPVARIANT> {
 
 /// Reads Windows Shell properties + creation time for `path` (blocking; call on worker threads only).
 /// Skips OneDrive online-only files (`FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`).
+/// Uses `GPS_DEFAULT` rather than `GPS_FASTPROPERTIESONLY` because container media properties
+/// (duration, dimensions, frame rate, bitrates, audio channels/sample rate) require the Shell property
+/// handler to inspect the file's media headers; `GPS_FASTPROPERTIESONLY` skips handler reads.
 pub(crate) fn read_media_meta(path: &Path) -> MediaMeta {
     let mut meta = MediaMeta::default();
     let Ok(md) = std::fs::metadata(path) else { return meta };
@@ -203,7 +233,7 @@ pub(crate) fn read_media_meta(path: &Path) -> MediaMeta {
     if md.is_dir() || (md.file_attributes() & 0x0044_0000) != 0 { return meta; }
     if !is_media_file(path) { return meta; }
 
-    let wide: Vec<u16> = path.to_string_lossy().encode_utf16().chain([0]).collect();
+    let Some(wide) = path_wide(path) else { return meta };
     let store: Option<IPropertyStore> = unsafe {
         SHGetPropertyStoreFromParsingName(PCWSTR(wide.as_ptr()), None, GPS_DEFAULT).ok()
     };

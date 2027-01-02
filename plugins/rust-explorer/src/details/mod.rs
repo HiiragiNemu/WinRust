@@ -42,7 +42,7 @@ struct Preview { seq: u64, path: PathBuf, px: i32, stamp: Stamp, bmp: isize, dim
 /// What the picture area draws right now.
 #[derive(Clone, Copy)]
 enum Shown { Pending, Failed, Image(isize) }
-struct PreviewReq { seq: u64, hwnd: isize, path: PathBuf, px: i32, stamp: Stamp, want_bmp: bool }
+struct PreviewReq { seq: u64, hwnd: isize, path: PathBuf, px: i32, stamp: Stamp, want_bmp: bool, want_meta: bool }
 
 /// A text selection in the pane: offsets into the flattened selectable text, plus that text so a repaint with another
 /// item drops the stale selection.
@@ -156,12 +156,20 @@ fn preview_worker() -> &'static mpsc::Sender<PreviewReq> {
             let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
             for req in rx {
                 if req.seq != PREVIEW_GEN.load(Ord::Relaxed) { continue; }
-                let bmp = if req.want_bmp { sh::image(&req.path, req.px).unwrap_or(0) } else { 0 };
+                let cloud = media_props::is_cloud_placeholder(&req.path);
+                let bmp = if !req.want_bmp {
+                    0
+                } else if cloud {
+                    sh::image_cached(&req.path, req.px).unwrap_or(0)
+                } else {
+                    sh::image(&req.path, req.px).unwrap_or(0)
+                };
                 if req.seq != PREVIEW_GEN.load(Ord::Relaxed) { drop_bitmap(bmp); continue; }
-                let meta = media_props::get_or_read(&req.path, req.stamp.0, req.stamp.1);
+                let meta = req.want_meta.then(|| media_props::get_or_read(&req.path, req.stamp.0, req.stamp.1));
                 if req.seq != PREVIEW_GEN.load(Ord::Relaxed) { drop_bitmap(bmp); continue; }
-                let dims = meta.dims().or_else(|| if is_picture(&req.path) { picture_dims(&req.path) } else { None });
-                let res = Preview { seq: req.seq, path: req.path, px: req.px, stamp: req.stamp, bmp, dims, meta: Some(meta) };
+                let dims = meta.as_ref().and_then(|m| m.dims())
+                    .or_else(|| if is_picture(&req.path) && !cloud { picture_dims(&req.path) } else { None });
+                let res = Preview { seq: req.seq, path: req.path, px: req.px, stamp: req.stamp, bmp, dims, meta };
                 match PREVIEW_DONE.lock() {
                     Ok(mut done) => { if let Some(old) = done.replace(res) { drop_bitmap(old.bmp); } }
                     Err(_) => { drop_bitmap(res.bmp); continue; }
@@ -176,14 +184,14 @@ fn preview_worker() -> &'static mpsc::Sender<PreviewReq> {
 }
 
 /// Requests preview/metadata for `path` at `(px, stamp)` and returns the visual preview state (`Shown`).
-fn shown_preview(h: HWND, path: &PathBuf, px: i32, stamp: Stamp, want_bmp: bool) -> Shown {
+fn shown_preview(h: HWND, path: &PathBuf, px: i32, stamp: Stamp, want_bmp: bool, want_meta: bool) -> Shown {
     let cached = PREVIEW.with_borrow(|p| p.as_ref().filter(|p| &p.path == path && p.px == px && p.stamp == stamp).map(|p| p.bmp));
     if let Some(bmp) = cached { return if want_bmp && bmp != 0 { Shown::Image(bmp) } else { Shown::Failed }; }
     let asked = PREVIEW_ASKED.with_borrow(|a| a.as_ref().is_some_and(|(p, q, s)| p == path && *q == px && *s == stamp));
     if !asked {
         PREVIEW_ASKED.with_borrow_mut(|a| *a = Some((path.clone(), px, stamp)));
         let seq = PREVIEW_GEN.fetch_add(1, Ord::Relaxed) + 1;
-        let _ = preview_worker().send(PreviewReq { seq, hwnd: h as isize, path: path.clone(), px, stamp, want_bmp });
+        let _ = preview_worker().send(PreviewReq { seq, hwnd: h as isize, path: path.clone(), px, stamp, want_bmp, want_meta });
     }
     if !want_bmp { return Shown::Failed; }
     let old = PREVIEW.with_borrow(|p| p.as_ref().filter(|p| &p.path == path && p.bmp != 0).map(|p| p.bmp));
